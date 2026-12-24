@@ -1,0 +1,43 @@
+// The locations list is plain HTML. This adds today's status, directions and the filter.
+import { parse, status } from './hours.js';
+
+export function places() {
+  const list = document.getElementById('list'), filter = document.getElementById('filter');
+  const none = document.getElementById('none'), count = document.getElementById('count');
+  const rows = [...list.children].map(li => {
+    const name = li.querySelector('h3').textContent, where = li.querySelector('.where').textContent;
+    const now = document.createElement('p');
+    now.className = 'now';
+    const go = document.createElement('a');
+    go.className = 'go';
+    go.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${name} ${where.split(', ').pop()}`);
+    go.textContent = 'Directions';
+    go.setAttribute('aria-label', `Directions to ${name}`);
+    li.append(now, go);
+    return { li, now, name, city: li.dataset.city, week: parse(li.dataset.hours) };
+  });
+
+  const update = () => {
+    const pick = filter.querySelector('input:checked').value, date = new Date();
+    let shown = 0;
+    for (const r of rows) {
+      const s = status(r.week, date);
+      r.now.textContent = s.text;
+      r.now.classList.toggle('open', s.open);
+      const show = pick === 'all' || (pick === 'open' ? s.open : r.city === pick);
+      r.li.hidden = !show;
+      shown += show;
+    }
+    none.hidden = shown > 0;
+    return shown;
+  };
+  filter.hidden = false;
+  const refilter = () => { const n = update(); count.textContent = `${n} ${n === 1 ? 'location' : 'locations'} shown`; };
+  filter.addEventListener('change', refilter);
+  document.getElementById('show-all').addEventListener('click', () => {
+    const all = document.getElementById('f-all');
+    all.checked = true; refilter(); all.focus();
+  });
+  update();
+  setInterval(update, 60e3);
+}

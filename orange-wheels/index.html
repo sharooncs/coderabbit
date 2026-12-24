@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orange Wheels</title>
+<meta name="claude:search" content="Website for Orange Wheels, indoor play areas for children in the UAE. Visitors scroll to fly from the shopfront through each play room, filmed as one photoreal clockwork journey like a television title sequence, then find locations with opening hours, birthday packages, membership and answers to common questions. Warm cream, orange and deep green. Also a scroll-driven film, virtual tour or kids play centre landing page.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Indoor play for children from 6 months to 8 years, at twelve play areas across Abu Dhabi, Dubai and Sharjah. Walk through the rooms, find your nearest and plan a birthday.">
+<meta name="theme-color" content="#d5381b">
+<link rel="icon" href="media/dial.webp" type="image/webp">
+<link rel="preload" href="assets/fonts/boogaloo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#locations">Skip the tour</a>
+
+<header class="top" id="top">
+  <a class="logo" href="#entrance" aria-label="Orange Wheels, back to the entrance"><img src="assets/logo.svg" alt="" width="132" height="70"></a>
+  <nav aria-label="Main">
+    <a href="#locations">Locations</a>
+    <a href="#birthdays" class="wide-only">Birthdays</a>
+    <a href="#membership" class="wide-only">Membership</a>
+    <button id="sound" type="button" aria-pressed="false" class="film-only"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="waves" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="m15.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Sound</span></button>
+    <a class="btn call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
+  </nav>
+</header>
+
+<main>
+<div class="film" id="film">
+  <div class="screen" id="screen">
+    <canvas id="canvas" aria-hidden="true"></canvas>
+    <div class="shade" id="shade" aria-hidden="true"></div>
+
+    <section class="room" id="entrance" data-name="Entrance">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/0.webp"><img src="media/wide/0.webp" alt="The Orange Wheels shopfront: a glossy orange-red entrance with the name lit up in English and Arabic, and the play area behind it." fetchpriority="high"></picture>
+      <div class="words">
+        <h1>Indoor play for children from 6 months to 8 years</h1>
+        <p>Twelve play areas across Abu Dhabi, Dubai and Sharjah. <span class="film-only">Scroll to walk in.</span></p>
+        <p class="acts"><button class="btn film-only" id="play" type="button">Play the tour</button> <a class="btn plain" href="#locations">Find your nearest</a></p>
+      </div>
+    </section>
+
+    <section class="room" id="windmill" data-name="Windmill">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/1.webp"><img src="media/wide/1.webp" alt="Central Play: a windmill tower with green sails, two wooden slides and a yellow spiral slide beside a painted pond." loading="lazy"></picture>
+      <div class="words">
+        <h2>Start at the windmill</h2>
+        <p>Central Play has two wooden slides, a spiral one that winds round the tower, and a pond to cross without getting your feet wet.</p>
+      </div>
+    </section>
+
+    <section class="room right" id="o-town" data-name="O-Town">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/2.webp"><img src="media/wide/2.webp" alt="O-Town: a small town with a red barn, a bakery, a fruit stand, a burger van and a toy road running through it." loading="lazy"></picture>
+      <div class="words">
+        <h2>A whole town, sized for them</h2>
+        <p>Buy the fruit, run the bakery, park the tractor at the barn. O-Town is role play with real streets to drive down.</p>
+      </div>
+    </section>
+
+    <section class="room" id="soft-play" data-name="Soft play">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/3.webp"><img src="media/wide/3.webp" alt="Soft Play: a two-storey orange climbing frame with nets, a crawl tube, a red spiral slide and a ball pit." loading="lazy"></picture>
+      <div class="words">
+        <h2>Climb up, crawl through, slide down</h2>
+        <p>Soft Play is two storeys of nets, tubes and slides, with a ball pit waiting at the bottom.</p>
+      </div>
+    </section>
+
+    <section class="room right" id="arts" data-name="Arts">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/4.webp"><img src="media/wide/4.webp" alt="Arts and crafts: white tables with paint pots, brushes and drawing trays in front of a timber treehouse." loading="lazy"></picture>
+      <div class="words">
+        <h2>Make the mess here, not at home</h2>
+        <p>Paint, slime and beads at the craft tables, and workshops too. The Playmates, our trained staff, are there to help.</p>
+      </div>
+    </section>
+
+    <section class="room" id="toddlers" data-name="Toddlers">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/5.webp"><img src="media/wide/5.webp" alt="Toddler Play: a fenced room with soft cushions, a shallow pit of yellow balls and low slides." loading="lazy"></picture>
+      <div class="words">
+        <h2>A calmer corner for the smallest</h2>
+        <p>Toddler Play has its own fence, low slides and soft floors, and it is monitored throughout.</p>
+      </div>
+    </section>
+
+    <section class="room right" id="cafe" data-name="Café">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/6.webp"><img src="media/wide/6.webp" alt="The Orange Café: timber tables, rattan chairs and hanging plants, with coffee and a croissant, looking out at the windmill." loading="lazy"></picture>
+      <div class="words">
+        <h2>Your turn to sit down</h2>
+        <p>Watch from the Orange Café with a coffee. Or choose Drop N Shop, and the Playmates look after them while you run your errands.</p>
+      </div>
+    </section>
+
+    <section class="room" id="party" data-name="Birthday">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/7.webp"><img src="media/wide/7.webp" alt="A birthday party after dark: a long table with an orange-slice cake and lit candles under an arch of balloons." loading="lazy"></picture>
+      <div class="words">
+        <h2>Now, about that birthday</h2>
+        <p>A private party room, a host and entertainer, food for the children and a cake cutting. You bring the birthday child.</p>
+        <p class="acts"><a class="btn" href="#birthdays">See what is included</a></p>
+      </div>
+    </section>
+
+    <section class="room wheel" id="wheel" data-name="The wheel">
+      <div class="disc" id="disc">
+        <img src="media/wheel.webp" alt="The whole play area from above, arranged as a wheel of eight rooms with an orange rim." width="1500" height="1500" loading="lazy">
+        <svg id="wedges" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      </div>
+      <div class="words">
+        <h2>Come and play</h2>
+        <p>There is no need to book. Walk in, and the Playmates take it from there.</p>
+        <p class="acts"><a class="btn" href="#locations">Find your nearest</a> <a class="btn line" href="https://wa.me/971800672643">Ask on WhatsApp</a></p>
+      </div>
+      <ul class="slices film-only" id="slices" aria-label="Go back to a room"></ul>
+    </section>
+
+    <p class="load" id="load" role="status" hidden>Loading the film <span id="part" aria-hidden="true"></span></p>
+  </div>
+</div>
+
+<nav class="dial film-only" id="dial" aria-label="Rooms">
+  <button id="turn" type="button" aria-expanded="false" aria-controls="rooms">
+    <span class="sr">Choose a room. You are at: </span><span id="here">Entrance</span>
+    <span class="face"><img src="media/dial.webp" alt="" width="200" height="200" id="face"></span>
+  </button>
+  <ol id="rooms" hidden></ol>
+  <button id="stop" type="button" class="btn plain" hidden>Stop the tour</button>
+</nav>
+
+<section class="band places" id="locations" tabindex="-1">
+  <header>
+    <h2>Find your nearest</h2>
+    <p>Hours can change on public holidays, so call 800 ORANGE (672 643) before setting out specially.</p>
+  </header>
+  <fieldset class="filter" id="filter" hidden>
+    <legend class="sr">Show locations</legend>
+    <label><input type="radio" name="city" value="all" id="f-all" checked><span>All</span></label>
+    <label><input type="radio" name="city" value="open" id="f-open"><span>Open now</span></label>
+    <label><input type="radio" name="city" value="abu-dhabi" id="f-ad"><span>Abu Dhabi</span></label>
+    <label><input type="radio" name="city" value="dubai" id="f-dxb"><span>Dubai</span></label>
+    <label><input type="radio" name="city" value="sharjah" id="f-shj"><span>Sharjah</span></label>
+  </fieldset>
+  <p class="count sr" id="count" role="status"></p>
+
+  <!-- data-hours: Monday to Sunday, 24-hour clock in Gulf Standard Time. 24 is midnight, 25 is 1am the next day. -->
+  <ul class="list" id="list">
+    <li data-city="abu-dhabi" data-hours="8-20 8-20 8-20 8-20 8-22 10-22 10-22">
+      <h3>Al Raha Mall</h3><p class="where">Second floor, Raha Beach, Abu Dhabi</p>
+      <p class="hours">Mon to Thu 8am to 8pm<br>Fri 8am to 10pm<br>Sat and Sun 10am to 10pm</p></li>
+    <li data-city="abu-dhabi" data-hours="9-21 9-21 9-21 9-21 9-23 9-23 9-22">
+      <h3>Al Wahda Mall</h3><p class="where">Ground floor, extension E-19, Al Nahyan, Abu Dhabi</p>
+      <p class="hours">Mon to Thu 9am to 9pm<br>Fri and Sat 9am to 11pm<br>Sun 9am to 10pm</p></li>
+    <li data-city="abu-dhabi" data-hours="9-21 9-21 9-21 9-21 9-24 9-24 9-22">
+      <h3>Reem Mall</h3><p class="where">Second floor, Reem Island, Abu Dhabi</p>
+      <p class="hours">Mon to Thu 9am to 9pm<br>Fri and Sat 9am to midnight<br>Sun 9am to 10pm</p></li>
+    <li data-city="abu-dhabi" data-hours="10-20 10-20 10-20 10-20 10-22 10-22 10-20">
+      <h3>Al Ain Tower</h3><p class="where">Khalidiyah Street, Abu Dhabi</p>
+      <p class="hours">Sun to Thu 10am to 8pm<br>Fri and Sat 10am to 10pm</p></li>
+    <li data-city="dubai" data-hours="9-22 9-22 9-22 9-22 9-22 9-22 9-22">
+      <h3>Circle Mall</h3><p class="where">Second floor, Jumeirah Village Circle, Dubai</p>
+      <p class="hours">Every day 9am to 10pm</p></li>
+    <li data-city="dubai" data-hours="9-22 9-22 9-22 9-22 10-24 10-24 9-22">
+      <h3>Palm Jumeirah Mall</h3><p class="where">Second floor, E-013, Palm Jumeirah, Dubai</p>
+      <p class="hours">Sun to Thu 9am to 10pm<br>Fri and Sat 10am to midnight</p></li>
+    <li data-city="dubai" data-hours="9-22 9-22 9-22 9-22 9-22 9-22 9-22">
+      <h3>Town Centre Jumeirah</h3><p class="where">First floor, Jumeirah Beach Road, Dubai</p>
+      <p class="hours">Every day 9am to 10pm</p></li>
+    <li data-city="dubai" data-hours="10-22 10-22 10-22 10-22 10-24 10-24 10-23">
+      <h3>Nad Al Sheba Mall</h3><p class="where">Level 3, Nad Al Sheba, Dubai</p>
+      <p class="hours">Mon to Thu 10am to 10pm<br>Fri and Sat 10am to midnight<br>Sun 10am to 11pm</p></li>
+    <li data-city="dubai" data-hours="10-23 10-23 10-23 10-23 10-24 10-24 10-24">
+      <h3>Dubai Mall Zabeel</h3><p class="where">Zabeel Extension, level P6, Dubai</p>
+      <p class="hours">Mon to Thu 10am to 11pm<br>Fri to Sun 10am to midnight</p></li>
+    <li data-city="dubai" data-hours="17-24 17-24 17-24 17-24 17-25 17-25 17-24">
+      <h3>Global Village</h3><p class="where">Gate of the World entrance, Dubai</p>
+      <p class="hours">Sun to Thu 5pm to midnight<br>Fri and Sat 5pm to 1am</p></li>
+    <li data-city="dubai" data-hours="10-20 10-20 10-20 10-20 10-22 10-22 10-22">
+      <h3>JBR</h3><p class="where">Rimal 5, plaza level, Jumeirah Beach Residence, Dubai</p>
+      <p class="hours">Mon to Thu 10am to 8pm<br>Fri to Sun 10am to 10pm</p></li>
+    <li data-city="sharjah" data-hours="10-22 10-22 10-22 10-22 10-24 10-24 10-22">
+      <h3>Al Mamsha</h3><p class="where">Building SW1, Sharjah</p>
+      <p class="hours">Sun to Thu 10am to 10pm<br>Fri and Sat 10am to midnight</p></li>
+  </ul>
+  <p class="none" id="none" hidden>Nothing is open right now. <button type="button" class="link" id="show-all">Show all twelve</button></p>
+</section>
+
+<section class="visit" aria-labelledby="visit-h">
+  <h2 id="visit-h">Stay for a coffee, or drop them off</h2>
+  <div class="two">
+    <article>
+      <img src="media/detail/cafe.webp" alt="A coffee, a croissant and an orange juice on a café table, with the windmill behind." width="1400" height="1050" loading="lazy">
+      <h3>Stay N Play</h3>
+      <p>Come in together. They play, you join in or take a table at the Orange Café, with the rooms in view.</p>
+    </article>
+    <article>
+      <img src="media/detail/shoes.webp" alt="Children's trainers tucked into round orange cubby holes just inside the entrance." width="1400" height="1050" loading="lazy">
+      <h3>Drop N Shop</h3>
+      <p>Leave them with the Playmates and get your errands done. Play is supervised until you are back to pick them up.</p>
+    </article>
+  </div>
+</section>
+
+<section class="party-band" id="birthdays" tabindex="-1">
+  <img src="media/detail/cake.webp" alt="A three-tier birthday cake in pale orange buttercream, decorated with orange slices, with its candles lit." width="1600" height="1200" loading="lazy">
+  <div class="inner">
+    <h2>Birthdays</h2>
+    <p>Every package comes with the same essentials:</p>
+    <ul class="ticks">
+      <li>The private party room for one hour</li>
+      <li>One hour in all the play zones</li>
+      <li>Your own party host and entertainer</li>
+      <li>Digital invitations you can customise</li>
+      <li>A meal and juice for each child</li>
+      <li>A cake cutting ceremony</li>
+      <li>One adult free with each child</li>
+    </ul>
+    <h3>Pick a theme, then change anything you like</h3>
+    <p class="themes">Superhero Adventure, Princess Fantasy, Under the Sea, Jungle Safari, Space Odyssey, Carnival Extravaganza</p>
+    <dl class="extras">
+      <div><dt>Each extra adult</dt><dd>AED 25</dd></div>
+      <div><dt>Bringing your own cake</dt><dd>AED 250</dd></div>
+      <div><dt>Bringing your own food</dt><dd>AED 500</dd></div>
+    </dl>
+    <p class="acts"><a class="btn" href="https://wa.me/971800672643">Ask about a date on WhatsApp</a> <a class="more" href="https://orangewheels.com/parties-events">Compare packages</a></p>
+    <p class="small">You can pay in instalments with Tabby. The number is 800 672 643.</p>
+  </div>
+</section>
+
+<section class="club" id="membership" tabindex="-1">
+  <div class="inner">
+    <h2>Orange Club</h2>
+    <p class="price"><strong>AED 739</strong> <span>a month, for one child</span></p>
+    <ul class="ticks">
+      <li>Two hours of Stay N Play every day, one visit a day</li>
+      <li>Any location in the UAE except Global Village</li>
+      <li>Half price on extra hours and workshops</li>
+      <li>15% off the Ultra birthday package</li>
+      <li>15% off for brothers and sisters</li>
+      <li>10% off in the shop and café</li>
+      <li>Tinker Tots mornings and the 5PM Club included</li>
+    </ul>
+    <p class="acts"><a class="btn dark" href="https://orangewheels.com/membership">Join the club</a></p>
+  </div>
+  <img src="media/detail/balls.webp" alt="A yellow ball that has rolled out of the ball pit onto the grass, with the climbing frame behind." width="1600" height="1200" loading="lazy">
+</section>
+
+<section class="band faq" aria-labelledby="faq-h">
+  <h2 id="faq-h">Before you come</h2>
+  <div>
+    <details open><summary>Do I need to book?</summary><p>No. Walk in at any location during opening hours. Birthday parties do need a date, so message us first.</p></details>
+    <details><summary>What ages is it for?</summary><p>Six months to eight years, so brothers and sisters can usually come together. The youngest have their own fenced toddler room.</p></details>
+    <details><summary>Can I leave my child?</summary><p>Yes, with Drop N Shop. The Playmates supervise while you are away. Call 800 672 643 to check the arrangements for your child's age.</p></details>
+    <details><summary>Is there somewhere for me to sit?</summary><p>The Orange Café serves coffee and food, and looks out over the play area.</p></details>
+    <details><summary>Can a school or nursery visit?</summary><p>Yes. See <a href="https://orangewheels.com/pages/school-trip">school trips</a>, or the <a href="https://orangewheels.com/pages/winter-camp">winter camp</a> for the holidays.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <img src="media/detail/night.webp" alt="The Orange Wheels shopfront after closing time, its signs still glowing." loading="lazy" width="2400" height="1350">
+  <div class="foot">
+    <p class="big"><a href="tel:800672643">800 ORANGE</a><span>800 672 643</span></p>
+    <nav aria-label="Contact and social">
+      <a href="https://wa.me/971800672643">WhatsApp</a>
+      <a href="https://instagram.com/orangewheelsuae">Instagram</a>
+      <a href="https://facebook.com/orangewheelsuae">Facebook</a>
+      <a href="https://tiktok.com/@orangewheelsuae">TikTok</a>
+    </nav>
+    <nav aria-label="More">
+      <a href="https://orangewheels.com/about">About us</a>
+      <a href="https://orangewheels.com/promotions">Promotions</a>
+      <a href="https://ideacrate.keka.com/careers">Careers</a>
+      <a href="https://orangewheels.com/privacy-policy">Privacy</a>
+      <a href="https://orangewheels.com/terms-and-conditions">Terms</a>
+    </nav>
+    <p class="small">Orange Wheels Kids Games Hall LLC, Dubai Branch 2026. The pictures and film on this page are computer-generated from photographs of our play areas, so details may differ where you visit.</p>
+  </div>
+</footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
