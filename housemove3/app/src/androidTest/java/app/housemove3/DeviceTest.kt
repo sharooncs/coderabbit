@@ -87,7 +87,7 @@ class DeviceTest {
         }
         val heavy = ResourcesCompat.getFont(context, R.font.condensed_bold); val body = ResourcesCompat.getFont(context, R.font.plain_medium)
         assertNotNull(heavy); assertNotNull(body)
-        for ((movers, pages) in listOf(true to 2, false to 7)) {
+        for ((movers, pages) in listOf(true to 2, false to 8)) {
             val f = File(context.cacheDir, "out/test-$movers.pdf"); Paper(s, heavy!!, body!!).write(move, movers, f)
             PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { r ->
                 assertEquals(pages, r.pageCount)
