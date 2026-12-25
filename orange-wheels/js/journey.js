@@ -19,7 +19,9 @@ export function journey() {
   // and stutter when a script does it too. There the page catches up when the walk ends. The film stands still meanwhile.
   const touch = matchMedia('(hover: none)').matches;
   calm.addEventListener('change', () => location.reload());
-  tiny.addEventListener('change', () => { if (!touch || innerWidth !== width || self !== top) location.reload(); }); // Not for an address bar sliding in and out.
+  // Only if it stays that way, and not for an address bar sliding in and out.
+  const small = tiny.matches;
+  tiny.addEventListener('change', () => setTimeout(() => { if (!calm.matches && tiny.matches !== small && (!touch || innerWidth !== width || self !== top)) location.reload(); }, 250));
   if (calm.matches || tiny.matches) { root.classList.remove('soon'); return; } // The rooms stay a plain page of photographs.
 
   const box = $('film'), screen = $('screen'), shade = $('shade'), menu = $('top'), load = $('load');
