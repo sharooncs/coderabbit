@@ -211,6 +211,9 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
     /** Photo files the phones made, with their length. */
     val born = HashMap<String, Long>()
 
+    /** Versions of tasks and costs that some merge left out because their author seemed to have had no right to make them ([versionKey]). */
+    val leftOut: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
     /** Phones that could still sync with each other when everything had gone quiet. */
     var community: List<Phone> = emptyList()
         private set
@@ -273,7 +276,8 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
      * sync with [peer] is from then on [peer]'s to keep, as far as [peer]'s phone holds it: the versions [p] held up to
      * the one [peer] holds count as [peer]'s, not [p]'s, when the end is checked. So when [peer] leaves the move without
      * passing them on, they go with it, as everything else that only its phone held does. Anything [p] let go that
-     * [peer] does not hold stays [p]'s, and the end of the run checks it as before: kept, or rightly left out.
+     * [peer] does not hold stays [p]'s, and the end of the run checks it as before: kept, or rightly left out. A cost
+     * [peer] holds as another of its versions than [p] does, the one that stands or one beside it, is held all the same.
      */
     private fun handedOver(p: Phone, before: AppData, peer: Phone) {
         val after = p.data
@@ -285,7 +289,11 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
         var theirs: Map<String, Long>? = null
         for ((k, r) in before.records()) {
             if (!hidden(r) || k in still) continue
-            val now = theirs ?: HashMap<String, Long>().also { m -> for ((key, x) in peer.data.records()) m[key] = x.updatedAt }.also { theirs = it }
+            val now = theirs ?: HashMap<String, Long>().also { m ->
+                for ((key, x) in peer.data.records()) m.merge(key, x.updatedAt, ::maxOf)
+                for (x in peer.data.expenses) m.merge(versionKey(x), x.updatedAt, ::maxOf)
+                for (x in peer.data.costVersions) m.merge("expense:" + x.id, x.updatedAt, ::maxOf)
+            }.also { theirs = it }
             p.gaveAway(k, now[k] ?: continue)
         }
     }
@@ -1328,4 +1336,11 @@ internal fun AppData.records(): Sequence<Pair<String, Rec>> = sequence {
     for (r in damage) yield("damage:" + r.id to r)
     for (r in lines) yield("line:" + r.id to r)
     for (r in refused) yield("refused:" + r.id to r)
+    for (r in taskVersions + costVersions) yield(versionKey(r) to r)
 }
+
+/** The stamp over what a task or a cost says: each version of one has its own. */
+internal fun said(r: Any): Stamp = if (r is Task) r.planBy else (r as Expense).costBy
+
+/** The key of one version of a task or a cost among those kept beside the one that stands ([AppData.taskVersions], [AppData.costVersions]). */
+internal fun versionKey(r: Rec): String = (if (r is Task) "taskversion:" else "costversion:") + r.id + "@" + said(r).at + "/" + said(r).by

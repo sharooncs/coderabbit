@@ -297,7 +297,7 @@ class Store internal constructor(
         var m = d.move.updatedAt
         for (list in listOf<List<Rec>>(
             d.rooms, d.items, d.boxes, d.photos, d.tasks, d.expenses, d.supplies, d.trips, d.readings, d.entries,
-            d.people, d.proposals, d.activity, d.hidden, d.collect, d.damage, d.lines, d.refused,
+            d.people, d.proposals, d.activity, d.hidden, d.collect, d.damage, d.lines, d.refused, d.taskVersions, d.costVersions,
         )) {
             for (r in list) if (r.updatedAt > m) m = r.updatedAt
         }
@@ -562,12 +562,13 @@ class Store internal constructor(
     /**
      * Replace the data with [f] of it. This is the raw write: nothing is checked, stamped or logged, except that a
      * change that would put NaN or an infinity into the data is refused and nothing of it is kept ([firstNonFinite]):
-     * the data could not be saved with it. Ok holds the data as it is now.
+     * the data could not be saved with it. What a task or a cost said before is kept with its other versions
+     * ([keepVersions]). Ok holds the data as it is now.
      */
     fun update(f: (AppData) -> AppData): Outcome<AppData> {
         synchronized(lock) {
             val d = _data.value
-            val next = f(d)
+            val next = keepVersions(d, f(d))
             unsavable(d, next)?.let { return Outcome.Refused(it) }
             _data.value = next
         }
@@ -597,7 +598,7 @@ class Store internal constructor(
         val draft = Draft(d, a, now())
         val out = draft.block()
         if (out.ok) {
-            val next = draft.finish()
+            val next = keepVersions(d, draft.finish())
             unsavable(d, next)?.let { return Outcome.Refused(it) }
             _data.value = next
             scheduleSave()
@@ -1718,6 +1719,7 @@ class Store internal constructor(
                 if (helpersShare) {
                     next = next.copy(
                         expenses = cur.expenses,
+                        costVersions = cur.costVersions,
                         photos = next.photos.filter { it.kind !in HIDDEN_FROM_HELPERS } + cur.photos.filter { it.kind in HIDDEN_FROM_HELPERS },
                         proposals = next.proposals.filter { it.kind != ProposalKind.COST } + cur.proposals.filter { it.kind == ProposalKind.COST },
                         hidden = cur.hidden,

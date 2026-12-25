@@ -43,12 +43,6 @@ internal class RoleBook(people: Collection<Person>) {
 
     fun inMove(id: String): Boolean = now(id)?.second == false
 
-    /** Had this person, by [time], at some point been removed or moved down a role, and then got back to where they are? */
-    fun regained(id: String, time: Long): Boolean {
-        val mine = steps[id]?.filter { it.at <= time } ?: return false
-        fun rights(s: Step) = if (s.out) 0 else 3 - s.role.ordinal
-        return rights(mine.lastOrNull() ?: return false) > 0 && mine.zipWithNext().any { (a, b) -> rights(b) < rights(a) }
-    }
     fun anyOrganiser(time: Long): Boolean = steps.keys.any { at(it, time) == Role.ORGANISER }
     fun onlyEver(id: String, role: Role): Boolean = steps[id]?.all { it.role == role } == true
 }
@@ -89,7 +83,6 @@ internal class Judge(val d: AppData) {
         val settled = p.state == ProposalState.APPROVED || p.state == ProposalState.DECLINED
         return if (p.decided.by.isEmpty()) !settled || set(p.decided) { false } else organiser(p.decided)
     }
-    fun regained(id: String, time: Long) = book.regained(id, time)
 
     fun author(p: Proposal): Boolean {
         val role = book.at(p.by, p.createdAt) ?: return false
@@ -435,74 +428,60 @@ internal class SimChecks(private val sim: Simulation) {
         val judge = Judge(ref.data)
         val costs = sim.versions.keys.filter { it.startsWith("expense:") }.map { it.substringAfter(':') }.toSet()
         val oldestKept = ref.data.activity.minOfOrNull { it.at } ?: 0
-        for (k in c.flatMap { it.held.keys }.toSortedSet()) {
+        // A task or a cost these phones only ever held as a version that did not stand is looked at as well.
+        fun versionOf(k: String) = if (k.startsWith("taskversion:") || k.startsWith("costversion:")) k.replace("taskversion:", "task:").replace("costversion:", "expense:").substringBefore('@') else k
+        for (k in c.flatMap { p -> p.held.keys.map(::versionOf) }.toSortedSet()) {
             val id = k.substringAfter(':')
             val written = sim.versions[k] ?: emptyList<Any>()
             if (written.any { hidden(it) } && full.isEmpty()) continue // only Helpers' phones are left, and they are not sent these
             val type = k.substringBefore(':')
             val stamps = c.flatMap { it.held[k] ?: emptySet() }.toSet()
             // A cost or a task is nothing but its protected parts. A version written by someone who, as it turned out, had no right to
-            // (their phone had not heard that they had been removed or made a Helper) is rightly not kept, so it does not count here.
-            val counted = written.filter { w -> when_(w) in stamps && when (type) { "task" -> judge.plan(w as Task); "expense" -> judge.cost(w as Expense); else -> true } }
-            val newest = (if (type == "task" || type == "expense") counted.maxOfOrNull { when_(it) } else stamps.maxOrNull()) ?: -1
+            // (their phone had not heard that they had been removed or made a Helper) rightly does not stand, so it does not count here.
+            val versioned = type == "task" || type == "expense"
+            fun rightful(w: Any) = when (type) { "task" -> judge.plan(w as Task); "expense" -> judge.cost(w as Expense); else -> true }
+            val counted = written.filter { w -> when_(w) in stamps && rightful(w) }
+            // Of all its versions that one of these phones ever held, standing or not, the newest whose author had the right to make it is
+            // the one that stands, whatever order the news of who had which role arrived in, and whatever was made of it later by
+            // someone who turned out to have had none. (That goes for what it says, not for who ticked it or marked it paid.)
+            val stands = if (!versioned) null else written.filter { w -> (when_(w) in stamps || c.any { versionKey(w as Rec) in it.held }) && rightful(w) }.maxByOrNull { said(it).at }
+            val newest = (if (versioned) counted.maxOfOrNull { when_(it) } else stamps.maxOrNull()) ?: -1
             val last = written.filter { when_(it) == newest }
-            // The one way a rightful cost or task can still go: the only phones that had it took a later change to it in good faith,
-            // from someone whose removal or demotion they had not heard of. When they hear, that change does not count, and the
-            // version before it is on no phone any more. Counted and reported, not a failure of the merge.
-            val overwritten = (type == "task" || type == "expense") && written.any { w -> when_(w) > newest && !(if (w is Task) judge.plan(w) else judge.cost(w as Expense)) }
-            // The other way: whoever made it had been removed or demoted and then let back in or promoted again before making it, and the
-            // news of the first reached a phone before the news of the second. That phone, seeing no right, dropped it; so then did the
-            // author's own phone on hearing the same half of the story. Also counted and reported. Not so for a suggestion: one whose
-            // author seems to have had no right is kept, out of every list, and stands again once the rest of the news arrives, so
-            // a suggestion is never lost to the order in which news of roles arrives (nor to a role change by someone who had already
-            // lost the right to make it, which never counts).
-            val lateGoodNews = when (val w = last.firstOrNull()) {
-                is Task -> judge.regained(w.planBy.by, w.planBy.at)
-                is Expense -> judge.regained(w.costBy.by, w.costBy.at)
-                else -> false
-            }
             val rec = end[k]
             if (rec == null) {
                 val mayBeGone = when (type) {
                     // Left out by the rules: nobody with the right to make it ever did.
-                    "task", "expense" -> counted.isEmpty()
+                    "task", "expense" -> stands == null
                     "proposal" -> written.isNotEmpty() && written.all { !judge.author(it as Proposal) }
                     "person" -> judge.book.now(id) == null
                     "photo" -> written.isNotEmpty() && written.all { it is Photo && it.kind == PhotoKind.RECEIPT && it.ownerId in costs && it.by.isNotEmpty() && judge.book.at(it.by, it.createdAt) != Role.ORGANISER }
                     "activity" -> ref.data.activity.size >= ACTIVITY_KEEP && written.all { (it as Activity).at <= oldestKept }
                     else -> false
                 }
-                when {
-                    mayBeGone -> Unit
-                    overwritten -> note("costs or tasks lost behind a later change by someone who, it turned out, had been removed or demoted by then", "$k: ${short(last.firstOrNull())}", id)
-                    lateGoodNews -> note(
-                        "costs or tasks lost because the news that their author was back in the move (or an Organiser again) reached the phones after the news that they were not",
-                        "$k: ${short(last.firstOrNull())}", id,
-                    )
-                    else -> broke(LOST, "$k was written (last at $newest) and is not in the move at the end: ${short(last.firstOrNull() ?: written.lastOrNull())}", id)
-                }
+                if (!mayBeGone) broke(LOST, "$k was written (last at $newest) and is not in the move at the end: ${short(stands ?: last.firstOrNull() ?: written.lastOrNull())}", id)
                 continue
+            }
+            if (versioned) {
+                if (stands != null && said(rec).at < said(stands).at) {
+                    broke(LOST, "$k ended as ${said(rec).by.take(8)} had it at ${said(rec).at}, not as ${said(stands).by.take(8)} rightly changed it at ${said(stands).at}\n      changed: ${short(stands)}\n      at the end: ${short(rec)}", id)
+                    continue
+                }
+                if (versionKey(rec as Rec) in sim.leftOut) note("tasks or costs that a phone left out on the news it had, and that stand at the end")
             }
             val stamp = when_(rec)
-            if ((type == "task" || type == "expense") && stamp > newest) continue // the stamp of a version that was not kept; its parts are checked below by the rules
-            if (stamp < newest && overwritten) {
-                note("costs or tasks lost behind a later change by someone who, it turned out, had been removed or demoted by then")
-                continue
-            }
-            if (stamp < newest && lateGoodNews && (type == "task" || type == "expense")) {
-                note("costs or tasks lost because the news that their author was back in the move (or an Organiser again) reached the phones after the news that they were not")
-                continue
-            }
             if (stamp < newest) {
                 broke(LOST, "$k was written at $newest, but the move ended with the copy from $stamp\n      written: ${short(last.firstOrNull())}\n      at the end: ${short(rec)}", id)
                 continue
             }
-            if (last.isEmpty()) {
-                broke(LOST, "$k ended with a copy stamped $stamp that no phone wrote: ${short(rec)}", id)
-                continue
-            }
-            if (last.none { plain(it) == plain(rec) }) {
-                broke(LOST, "$k ended differently from what was written at $stamp\n      written: ${short(last.first())}\n      at the end: ${short(rec)}", id)
+            // A task or a cost can carry the time of a version of it that does not stand; its parts are looked at all the same.
+            if (!versioned || stamp == newest) {
+                if (last.isEmpty()) {
+                    broke(LOST, "$k ended with a copy stamped $stamp that no phone wrote: ${short(rec)}", id)
+                    continue
+                }
+                if (last.none { plain(it) == plain(rec) }) {
+                    broke(LOST, "$k ended differently from what was written at $stamp\n      written: ${short(last.first())}\n      at the end: ${short(rec)}", id)
+                }
             }
             // Each protected part is one that somebody really set (or the blank the merge leaves when nobody had the right).
             for ((part, value) in parts(rec)) {
@@ -596,7 +575,7 @@ internal class SimChecks(private val sim: Simulation) {
         for (p in c) {
             if (p.sawMore || !book.onlyEver(p.personId, Role.HELPER)) continue
             val d = p.data
-            for (e in d.expenses) broke(HELPERS, "${p.tag}, never anything but a Helper, holds cost ${e.id.take(8)}: ${short(e)}", e.id)
+            for (e in d.expenses + d.costVersions) broke(HELPERS, "${p.tag}, never anything but a Helper, holds cost ${e.id.take(8)}: ${short(e)}", e.id)
             for (x in d.proposals) if (x.kind == ProposalKind.COST) broke(HELPERS, "${p.tag}, never anything but a Helper, holds cost suggestion ${x.id.take(8)}", x.id)
             for (x in d.hidden) broke(HELPERS, "${p.tag}, never anything but a Helper, holds the hidden details of ${x.id.take(8)}", x.id)
             for (x in d.refused) broke(HELPERS, "${p.tag}, never anything but a Helper, holds the refused change ${x.id.take(8)}", x.id)
@@ -793,7 +772,7 @@ internal class SimChecks(private val sim: Simulation) {
     }
 
     private fun notSent(from: Simulation.Phone, to: Simulation.Phone, data: AppData, files: List<String>, senders: AppData) {
-        for (e in data.expenses) broke(HELPERS, "${from.tag} sent cost ${e.id.take(8)} to ${to.tag}, whom it knew to be a Helper", e.id, to.personId)
+        for (e in data.expenses + data.costVersions) broke(HELPERS, "${from.tag} sent cost ${e.id.take(8)} to ${to.tag}, whom it knew to be a Helper", e.id, to.personId)
         for (p in data.proposals) if (p.kind == ProposalKind.COST) broke(HELPERS, "${from.tag} sent cost suggestion ${p.id.take(8)} to ${to.tag}, whom it knew to be a Helper", p.id, to.personId)
         for (p in data.photos) if (p.kind in HIDDEN_KINDS) broke(HELPERS, "${from.tag} sent the ${p.kind} photo ${p.id.take(8)} to ${to.tag}, whom it knew to be a Helper", p.id, to.personId)
         val secret = senders.photos.filter { it.kind in HIDDEN_KINDS }.map { it.file }.toSet()
@@ -816,14 +795,14 @@ internal class SimChecks(private val sim: Simulation) {
         if (asHelper) {
             fun share(d: AppData) = listOf(
                 d.expenses.toSet(), d.photos.filter { it.kind in HIDDEN_KINDS }.toSet(), d.proposals.filter { it.kind == ProposalKind.COST }.toSet(),
-                d.hidden.toSet(), d.refused.toSet(),
+                d.hidden.toSet(), d.refused.toSet(), d.costVersions.toSet(),
             )
             if (share(before) != share(after)) broke(HELPERS, "${p.tag}, a Helper's phone, took in costs, cost suggestions or receipt or serial-label photos in a merge", p.personId)
         }
 
-        /** The part of the result must be the newest one that was allowed, of the two copies that went in. */
-        fun part(k: String, name: String, a: Any?, b: Any?, result: Any, ok: (Any) -> Boolean) {
-            val good = listOfNotNull(a, b).filter(ok)
+        /** The part of the result must be the newest one that was allowed, of the copies that went in. */
+        fun part(k: String, name: String, copies: List<Any>, result: Any, ok: (Any) -> Boolean) {
+            val good = copies.filter(ok)
             val kept = parts(result).first { it.first == name }.second
             if (good.isEmpty()) {
                 if (name == "settings") return // nobody had the right on either copy: the newer one stands as it is
@@ -834,20 +813,35 @@ internal class SimChecks(private val sim: Simulation) {
             if (good.none { stampOf(it, name).at == newest && parts(it).first { x -> x.first == name }.second == kept }) bad("did not keep the newest allowed $name of", k)
         }
 
-        for (k in (mine.keys + theirs.keys).toSortedSet()) {
+        // Of a task or a cost every version either phone held goes in, those kept beside the one that stands as well.
+        val versionsIn = (before.taskVersions + got.taskVersions + before.costVersions + got.costVersions).groupBy { (if (it is Task) "task:" else "expense:") + it.id }
+        val versionsOut = (after.taskVersions + after.costVersions).mapTo(HashSet()) { versionKey(it) }
+        val madeOrganiser = (before.people + got.people).flatMap { p -> p.grants.filter { it.role == Role.ORGANISER && !it.removed }.map { p.id to it.at } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.min() }
+        for (k in (mine.keys + theirs.keys + versionsIn.keys).toSortedSet()) {
+            if (k.startsWith("taskversion:") || k.startsWith("costversion:")) continue // looked at with the task or the cost they are versions of
             val a = mine[k]
             val b = theirs[k]
             val r = out[k]
             val type = k.substringBefore(':')
             if (type == "activity") continue
-            if (asHelper && listOfNotNull(a, b, r).any { hidden(it) }) continue
-            val newest = maxOf(a?.updatedAt ?: -1, b?.updatedAt ?: -1)
+            val copies = listOfNotNull(a, b) + versionsIn[k].orEmpty()
+            if (asHelper && (copies + listOfNotNull(r)).any { hidden(it) }) continue
+            val newest = copies.maxOf { it.updatedAt }
+            if (type == "task" || type == "expense") {
+                // None of them is forgotten that more news could still make stand, and with one Organiser only there is no such news.
+                val standing = r?.let { said(it) }
+                val other = copies.filter { v -> said(v) != standing && (if (v is Task) v.planBy.sum == v.planSum() else (v as Expense).costBy.sum == v.costSum()) && madeOrganiser[said(v).by].let { it != null && it <= said(v).at } }
+                    .distinctBy { versionKey(it) }.sortedByDescending { said(it).at }
+                if (madeOrganiser.size > 1) for (v in other.take(VERSIONS_KEPT)) if (versionKey(v) !in versionsOut) bad("forgot what ${said(v).by.take(8)} made at ${said(v).at} of", k)
+                for (v in other) if (said(v).at > (standing?.at ?: -1)) sim.leftOut += versionKey(v)
+            }
             // The phone's own person may have given way on a letter someone else had first: a change of its own, made after the merge.
             if (r is Person && r.id == p.personId && r.updatedAt > newest && (a as Person?)?.letter != r.letter) continue
             if (r == null) {
                 val mayGo = when (type) {
-                    "task" -> listOfNotNull(a, b).none { j.plan(it as Task) }
-                    "expense" -> listOfNotNull(a, b).none { j.cost(it as Expense) }
+                    "task" -> copies.none { j.plan(it as Task) }
+                    "expense" -> copies.none { j.cost(it as Expense) }
                     "proposal" -> !j.author((a ?: b) as Proposal)
                     "person" -> j.book.now(k.substringAfter(':')) == null
                     "photo" -> listOfNotNull(a, b).all { it is Photo && it.kind == PhotoKind.RECEIPT && it.by.isNotEmpty() }
@@ -867,7 +861,7 @@ internal class SimChecks(private val sim: Simulation) {
                 bad("left the wrong version (${r.updatedAt}, not $newest) of", k)
                 continue
             }
-            if (listOfNotNull(a, b).none { it.updatedAt == newest && plain(it) == plain(r) }) bad("changed", k)
+            if (copies.none { it.updatedAt == newest && plain(it) == plain(r) }) bad("changed", k)
             // Every hand either copy knew of is kept, and none is made up.
             val handsIn = listOfNotNull(a, b).flatMap { if (it is Owned) it.hands else if (it is BoxEntry) it.hands else emptyList() }.toSet()
             val handsOut = if (r is Owned) r.hands else if (r is BoxEntry) r.hands else emptyList()
@@ -887,17 +881,17 @@ internal class SimChecks(private val sim: Simulation) {
             }
             when (r) {
                 is Item -> {
-                    part(k, "decision", a, b, r) { j.decision(it as Item) }
-                    part(k, "room", a, b, r) { j.room(it as Item) }
-                    part(k, "outcome", a, b, r) { j.outcome(it as Item, r.decisionBy) }
+                    part(k, "decision", copies, r) { j.decision(it as Item) }
+                    part(k, "room", copies, r) { j.room(it as Item) }
+                    part(k, "outcome", copies, r) { j.outcome(it as Item, r.decisionBy) }
                 }
                 is Task -> {
-                    part(k, "plan", a, b, r) { j.plan(it as Task) }
-                    part(k, "done", a, b, r) { j.done(it as Task, r.assignedTo) }
+                    part(k, "plan", copies, r) { j.plan(it as Task) }
+                    part(k, "done", copies, r) { j.done(it as Task, r.assignedTo) }
                 }
                 is Expense -> {
-                    part(k, "cost", a, b, r) { j.cost(it as Expense) }
-                    part(k, "paid", a, b, r) { j.paid(it as Expense, r.costBy) }
+                    part(k, "cost", copies, r) { j.cost(it as Expense) }
+                    part(k, "paid", copies, r) { j.paid(it as Expense, r.costBy) }
                 }
                 is Person -> {
                     val want = ((a as Person?)?.grants.orEmpty() + (b as Person?)?.grants.orEmpty()).toSet()
@@ -918,7 +912,7 @@ internal class SimChecks(private val sim: Simulation) {
                 }
             }
         }
-        part(Simulation.MOVE, "settings", before.move, got.move, after.move) { j.settings(it as MoveInfo) }
+        part(Simulation.MOVE, "settings", listOf(before.move, got.move), after.move) { j.settings(it as MoveInfo) }
         if (after.move.labelsPrinted != maxOf(before.move.labelsPrinted, got.move.labelsPrinted) || after.move.updatedAt != maxOf(before.move.updatedAt, got.move.updatedAt)) {
             broke(MERGE, "a merge on ${p.tag} lost the newer move record or the count of printed labels")
         }

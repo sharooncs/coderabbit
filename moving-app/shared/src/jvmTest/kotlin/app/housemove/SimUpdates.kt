@@ -106,7 +106,7 @@ internal object SimUpdates {
             // A Helper's phone that the first opening told its person is no Helper now takes in, the second time, what a Helper is
             // not sent, as it would at its next sync ("Costs and decisions arrive at your next sync"). Nothing else may come.
             val onlyHidden = promoted && targetAfter != null && first != null && targetAfter.copy(
-                expenses = first!!.expenses, hidden = first!!.hidden, refused = first!!.refused, collect = first!!.collect,
+                expenses = first!!.expenses, costVersions = first!!.costVersions, hidden = first!!.hidden, refused = first!!.refused, collect = first!!.collect,
                 photos = targetAfter.photos.filter { it.kind !in HIDDEN_FROM_HELPERS } + first!!.photos.filter { it.kind in HIDDEN_FROM_HELPERS },
                 proposals = targetAfter.proposals.filter { it.kind != ProposalKind.COST } + first!!.proposals.filter { it.kind == ProposalKind.COST },
             ).let { d -> d.records().toMap() == first!!.records().toMap() && d.move == first!!.move }
@@ -129,6 +129,6 @@ internal object SimUpdates {
 
     /** What a Helper is not sent that [d] holds, by record. */
     private fun hiddenOf(d: AppData): Set<String> =
-        (d.expenses.map { "expense:" + it.id + "@" + it.updatedAt } + d.hidden.map { "hidden:" + it.id + "@" + it.updatedAt } +
+        (d.expenses.map { "expense:" + it.id + "@" + it.updatedAt } + d.costVersions.map(::versionKey) + d.hidden.map { "hidden:" + it.id + "@" + it.updatedAt } +
             d.photos.filter { it.kind in HIDDEN_FROM_HELPERS }.map { "photo:" + it.id } + d.refused.map { "refused:" + it.id }).toSet()
 }

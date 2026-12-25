@@ -114,6 +114,7 @@ internal fun AppData.firstNonFinite(): String? {
         }
     }
     for (e in expenses) if (e.amount.bad()) return "a cost's amount"
+    for (e in costVersions) if (e.amount.bad()) return "a cost's amount"
     for (p in proposals) {
         if (p.price.bad()) return "a suggested asking price"
         if (p.expense?.amount.bad()) return "a suggested cost's amount"

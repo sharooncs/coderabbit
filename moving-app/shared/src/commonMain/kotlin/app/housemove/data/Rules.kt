@@ -10,6 +10,10 @@ package app.housemove.data
  * to set it at that time. A copy whose values no longer match its check value
  * was changed without a new stamp and is not accepted.
  *
+ * Which role someone had at a time can look otherwise once a phone hears more. A task or a cost is nothing but its
+ * protected parts, so its other versions are kept as well, out of every list ([AppData.taskVersions],
+ * [AppData.costVersions]), and every merge works out afresh which one stands ([mergeVersions]).
+ *
  *   Item     decision  disposition, deadlineDay               Organiser
  *            room      destRoomId                             Organiser
  *            outcome   listed, gone                           Organiser, or a Decider with an approved suggestion
@@ -243,6 +247,8 @@ internal fun leavingOwnMove(d: AppData): AppData {
         collect = d.collect.map { it.copy(by = it.by.left()) },
         damage = d.damage.map { it.copy(clearedBy = Stamp(sum = it.clearedSum())) },
         refused = emptyList(),
+        taskVersions = emptyList(),
+        costVersions = emptyList(),
     )
 }
 
