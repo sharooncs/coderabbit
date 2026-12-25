@@ -1,0 +1,20 @@
+name = "housemove-family"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "MOVES"
+class_name = "Move"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Move"]
+
+[vars]
+APP_URL = "https://github.com/sharooncs/coderabbit/raw/claude/intelligent-brown-mk8754/releases/HouseMove-3-latest.apk"
+CERT = "AF:C4:8C:1A:81:7F:8F:47:8A:F0:11:4D:EB:EB:63:A4:CF:9E:E9:6B:96:A0:1C:6E:63:E7:BE:DB:DF:AB:00:A3"
+
+[observability]
+enabled = false

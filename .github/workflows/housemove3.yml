@@ -1,0 +1,123 @@
+name: HouseMove 3
+
+on:
+  push:
+    paths:
+      - "housemove3/**"
+      - ".github/workflows/housemove3.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: housemove3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: housemove3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The family's service, running here
+        working-directory: housemove3/family
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          nohup npx wrangler dev --ip 0.0.0.0 --port 8799 > "$RUNNER_TEMP/family.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
+          npm test
+      - name: The service the app is built for
+        run: node family/test/api.mjs "https://$(sed -n 's/^familyHost=//p' gradle.properties)"
+      - name: Test and build
+        env:
+          FAMILY_URL: http://127.0.0.1:8799
+        run: ./gradlew --continue --parallel :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HouseMove3
+          path: |
+            housemove3/app/build/outputs/apk/release/*.apk
+            housemove3/app/build/screens/*.png
+
+  # The app on a real Android: its camera, what it reads in photos, its files and its paper.
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One shares through the service on this computer, the other through the real one.
+          - api-level: 26
+            gpu: swiftshader_indirect
+            family: http://10.0.2.2:8799
+          - api-level: 34
+            gpu: swangle_indirect
+            family: live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Enable hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The family's service, running here
+        working-directory: housemove3/family
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          nohup npx wrangler dev --ip 0.0.0.0 --port 8799 > "$RUNNER_TEMP/family.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
+          npm test
+      - name: Build before the emulator starts
+        working-directory: housemove3
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Which service to share through
+        working-directory: housemove3
+        run: |
+          if [ "${{ matrix.family }}" = live ]; then echo "FAMILY=https://$(sed -n 's/^familyHost=//p' gradle.properties)"; else echo "FAMILY=${{ matrix.family }}"; fi >> "$GITHUB_ENV"
+      - name: Run the app on Android ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          working-directory: housemove3
+          script: ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.familyUrl=${{ env.FAMILY }} -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8"
+      - name: Show why the device tests failed
+        if: failure()
+        working-directory: housemove3/app/build/outputs
+        run: |
+          find . -name '*.xml' -path '*androidTest-results*' -print0 | xargs -0 -r grep -h -A30 '<failure' | head -200 || true
+          find . -name 'logcat-*.txt' -print0 | xargs -0 -r grep -h -A40 'FATAL EXCEPTION\|ANR in' | head -200 || true
