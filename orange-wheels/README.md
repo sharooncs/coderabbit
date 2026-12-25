@@ -54,6 +54,7 @@ the page, so there the page catches up when the walk ends.
 | `js/film.js` | Loads the film and draws the right frame |
 | `js/reel.js` | Decodes the clips frame by frame |
 | `js/paint.js` | Makes the picture for any place between two frames |
+| `js/cut.js` | Unpacks the photographs in the background |
 | `js/media.js` | Length, size and pacing curve of every stretch |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |

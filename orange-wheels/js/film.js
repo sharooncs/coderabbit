@@ -5,6 +5,7 @@
 import { SHOTS, SIZE } from './media.js';
 import { Reel, contents } from './reel.js';
 import { Painter, GRID } from './paint.js';
+import { cut } from './cut.js';
 
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -108,7 +109,7 @@ export class Film {
         this.progress();
       }
       fits(file.got);
-      if (kind === 'sketch') { Object.assign(file, unpack(file.bytes.subarray(0, file.got))); file.bytes = null; }
+      if (kind === 'sketch') { Object.assign(file, unpack(file.bytes.subarray(0, file.got))); file.bytes = null; this.path(shot); }
       else if (!file.map) throw new Error(`${file.src}: not a clip`);
       file.state = 'ready';
     } catch (err) {
@@ -182,10 +183,9 @@ export class Film {
   path(shot) {
     const { moves } = shot.files.sketch, many = GRID[this.set][0] * GRID[this.set][1] * 2, steps = shot.frames - 1;
     if (!moves || shot.path) return shot.path;
-    const sizes = Array.from({ length: steps }, (_, n) => {
-      const all = [];
-      for (let i = n * many; i < (n + 1) * many; i += 2) all.push(Math.hypot(moves[i] ** 2, moves[i + 1] ** 2)); // They are stored as roots.
-      return all.sort((a, b) => a - b)[all.length >> 1];
+    const all = new Float32Array(many / 2), sizes = Array.from({ length: steps }, (_, n) => {
+      for (let i = 0; i < all.length; i++) { const a = moves[n * many + i * 2], b = moves[n * many + i * 2 + 1]; all[i] = Math.sqrt(a * a * a * a + b * b * b * b); } // They are stored as roots.
+      return all.sort()[all.length >> 1];
     });
     const path = new Float64Array(steps + 1);
     for (let n = 0; n < steps; n++) {
@@ -216,17 +216,20 @@ export class Film {
     if (rest >= 0 && !settled) { clearTimeout(this.soon); this.soon = setTimeout(this.redraw, 260); }
 
     reel.aim(x, this.way, this.pace);
-    const exact = painter.moves && Boolean(shot.files.sketch.moves), near = exact ? REACH : NEAR;
+    // In a hurry, a frame that is a little off beats a switch to the sketch.
+    const exact = painter.moves && Boolean(shot.files.sketch.moves), strict = exact && this.pace < 120, near = strict ? REACH : NEAR;
     const off = p => Math.min(...[p.a, p.b].map(q => (q ? Math.abs(q.at - x) : Infinity)));
     const found = [reel.look(x), this.kept].find(p => p && off(p) <= near), clip = found && (found !== this.kept || painter.keeps(found.a.picture)) ? found : null;
     // The clip: the frames for this place, or the last one shown. If neither will do, what is on screen stays for a moment,
     // and then comes the sketch.
-    const last = this.shown && Math.abs(this.shown.x - x), pick = clip ?? (this.shown?.sharp && last < (exact ? 1.5 : 10) && reel.can(x) ? null : this.rough(shot, y));
+    const last = this.shown && Math.abs(this.shown.x - x), pick = clip ?? (this.shown?.sharp && last < (strict ? 1.5 : 10) && reel.can(x) ? null : this.rough(shot, y));
     const photo = this.photograph(x, now);
     if (pick || photo?.v >= 1) this.paint(pick ?? {}, photo, x, exact, pick === clip, last);
     const lost = !this.painted || painter.lost || (!pick && !photo && last > 60);
     if (settled) this.collect(rest);
-    this.hang(lost ? Math.round(at) : settled && !painter.has(this.stills[rest]) ? rest : -1);
+    // As an image over the canvas it only serves until there is film. With a graphics chip it stays till the chip has it.
+    const image = rest >= 0 && !painter.has(this.stills[rest]) && (painter.moves ? this.photo.classList.contains('up') : settled);
+    this.hang(lost ? Math.round(at) : image ? rest : -1);
   }
 
   // The camera is at x. The picture is made from what was taken nearest to it, on either side (paint.js).
@@ -296,18 +299,32 @@ export class Film {
     const next = wanted.find(p => !painter.has(p) && p.complete && p.naturalWidth && (p.naturalWidth > p.naturalHeight) === (set === 'wide'));
     if (!next) return;
     if (this.half?.of !== next) this.half = { of: next, top: 0 };
-    const { half } = this, height = Math.min(SLICE, next.naturalHeight - half.top);
+    const { half } = this;
     this.busy = true;
-    (half.top ? Promise.resolve() : next.decode()).then(() => createImageBitmap(next, 0, half.top, next.naturalWidth, height)).then(piece => {
+    this.slice(next.currentSrc, half.top).then(piece => {
+      const { height } = piece;
       if (this.half === half && this.since !== undefined && !this.finger) { // Otherwise the camera is off again: another time.
-        const whole = painter.slice(next, piece, half.top, wanted);
+        const all = painter.slice(next, piece, half.top, wanted);
         half.top += height;
-        if (whole) this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity);
-        if (whole || half.top >= next.naturalHeight) this.half = null;
+        if (all) this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity);
+        if (all || half.top >= next.naturalHeight) this.half = null;
       }
       piece.close();
-      setTimeout(() => { this.busy = false; this.redraw(); }, 24);
+      setTimeout(() => { this.busy = false; this.redraw(); }, 16);
     }).catch(() => { this.half = null; setTimeout(() => { this.busy = false; }, 1000); });
+  }
+  // One slice of a photograph, cut in the background (cut.js), or here if that cannot be had.
+  slice(src, top) {
+    if (this.cutter === undefined) {
+      try { this.cutter = new Worker(new URL('./cut.js', import.meta.url), { type: 'module' }); } catch { this.cutter = null; }
+    }
+    const { cutter } = this;
+    if (!cutter) return cut(src, top, SLICE);
+    return new Promise((done, fail) => {
+      cutter.onmessage = ({ data }) => (data ? done(data) : fail(new Error('no slice')));
+      cutter.onerror = e => { e.preventDefault(); this.cutter = null; cut(src, top, SLICE).then(done, fail); }; // It was not let in.
+      cutter.postMessage({ src, top, rows: SLICE });
+    });
   }
   // The same as an image laid over the canvas: before there is any film, and where there is no graphics chip.
   hang(stop) {

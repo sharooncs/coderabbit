@@ -54,6 +54,7 @@ export function journey() {
   let target = 0, at = 0, speed = 0; // target is where the page is scrolled to. at is where the camera is: it always walks there.
   let drive = null, put = 0;        // drive moves the page by itself (a walk or the tour); put is where it last left the scroll.
   let rush = false, bound = 0;      // Whether there is far to go or something to wait for, and the room a drive is heading for.
+  let swiped = false;               // Whether the reader last moved the page with a finger.
   let arrived = 0, joined = true;   // When a drive got there, and whether the camera is where the drive is.
   let waited = false;               // For a part of the film, in the last frame.
   let away = false;                 // Below the walk, where nobody can see the camera.
@@ -103,15 +104,14 @@ export function journey() {
     }
     const ease = (v, w, T, t) => v * t + (w - v) * T * ((t / T) ** 3 - (t / T) ** 4 / 2); // The way covered while going from speed v to w.
     let t = 0;
-    joined = far > now * 0.12; // Too close to halt in time: the soft spring in tick() catches the camera.
-    drive = !joined ? () => ({ p: stops[i], done: true }) : dt => {
+    drive = dt => {
       t += dt;
       const a = Math.min(t, up), b = clamp(t - up, 0, level), c = clamp(t - up - level, 0, down);
       const p = (up && ease(now, top, up, a)) + top * b + ease(top, 0, down, c);
       return t >= up + level + down ? { p: stops[i], done: true } : { p: from + way * Math.min(p, far) };
     };
     drive.again = () => walk(i);
-    rush = Math.abs(i - inRooms(from)) > 1.2; bound = i; arrived = 0;
+    rush = Math.abs(i - inRooms(from)) > 1.2; bound = i; arrived = 0; joined = true;
     if (touch && scrollY > pageY(END)) scrollTo(0, pageY(END)); // The page stays put meanwhile, so all of the film must be in view.
     put = scrollY;
     wake();
@@ -145,14 +145,18 @@ export function journey() {
   function carryOn() {
     const s = read(), i = stretch(s);
     if (drive || finger || performance.now() - touched > 2500 || s <= 0 || s >= GOAL) { wake(); return; }
-    const close = nearest(s), off = Math.abs(s - stops[close]);
-    if (off > 0.0005) walk(off < 0.03 ? close : facing > 0 ? i + 1 : i);
+    const close = nearest(s), off = Math.abs(s - stops[close]), next = facing > 0 ? i + 1 : i;
+    if (off <= 0.0005) return;
+    if (off < 0.03 && Math.abs(speed) < 0.1) { if (swiped) walk(close); else wake(); } // A key or a wheel may only be pausing.
+    else if (speed * facing > 0.2 && Math.abs(stops[next] - at) < 0.05 && rooms[next + facing]) walk(next + facing); // No room to halt there.
+    else walk(next);
   }
   const hand = () => { touched = performance.now(); stop(); };
-  for (const e of ['wheel', 'touchmove']) addEventListener(e, hand, { passive: true });
-  addEventListener('touchstart', e => { film.finger = true; if (!e.target.closest?.('#stop')) { finger = true; hand(); } }, { passive: true });
+  addEventListener('touchmove', hand, { passive: true });
+  addEventListener('wheel', () => { swiped = false; hand(); }, { passive: true });
+  addEventListener('touchstart', e => { film.finger = swiped = true; if (!e.target.closest?.('#stop')) { finger = true; hand(); } }, { passive: true });
   for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { film.finger = finger = ev.touches.length > 0; touched = performance.now(); later(); }, { passive: true });
-  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) hand(); });
+  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) { swiped = false; hand(); } });
   const later = () => { clearTimeout(idle); idle = setTimeout(carryOn, touch ? 100 : 170); };
   let glide = 0, seen = 0; // How fast the page is still gliding after a swipe, in strides a second.
   addEventListener('scroll', () => {

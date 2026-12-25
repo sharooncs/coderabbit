@@ -144,7 +144,7 @@ class Chip {
     gl.texImage2D(gl.TEXTURE_2D, 0, kind, cols, rows, 0, format, gl.FLOAT, numbers);
   }
   size([width, height]) {
-    const scale = Math.max(1, Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (width * height)))) * this.quality;
+    const scale = Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (width * height))) * this.quality;
     return [Math.round(width * scale), Math.round(height * scale)];
   }
   // Once, on the first frame of film: has the chip really taken it? Some take it without a word and show nothing.
