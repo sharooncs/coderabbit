@@ -84,10 +84,11 @@ fun AppData.roleOf(device: DeviceInfo): Role {
     return if (p.removed) Role.HELPER else p.role
 }
 
-fun AppData.can(device: DeviceInfo, action: Action): Boolean {
-    if (me(device)?.removed == true && action != Action.WORK && action != Action.ASK) return false
-    return can(roleOf(device), action)
-}
+/**
+ * May this phone's person do [action]? The screens ask this; it is [refusal], which the Store's actions go by, so what the
+ * screens offer is what the Store allows. In a move with no Organiser that is everything, for someone removed too.
+ */
+fun AppData.can(device: DeviceInfo, action: Action): Boolean = refusal(me(device), action) == null
 
 /** Why [person] may not do [action], in words for the screen; null when they may. */
 fun AppData.refusal(person: Person?, action: Action): String? {
@@ -200,6 +201,12 @@ class Roles(people: Collection<Person>) {
 }
 
 fun AppData.roles(): Roles = Roles(people)
+
+/**
+ * The person with this ID when they are a stand-in: one a phone gave itself because it was nobody in the move, whom nobody
+ * with the right to has added ([Store]'s ensureMe). [settlePeople] leaves them out, so only that phone holds them.
+ */
+internal fun AppData.standIn(id: String): Person? = person(id)?.takeIf { roles().now(id) == null }
 
 /** People with their [Person.role] and [Person.removed] set from their grants. People nobody had the right to add are left out. */
 internal fun settlePeople(people: List<Person>): List<Person> {

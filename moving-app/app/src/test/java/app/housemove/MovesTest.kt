@@ -435,6 +435,137 @@ class MovesTest {
         assertTrue(data.copy(items = listOf(sold.copy(disposition = Disposition.DONATE))).describe(r).contains("tried to mark Sofa donated"))
     }
 
+    // ---- who the phone is, in memory and on disk -------------------------------------------
+
+    /** Close [m] and start the app again on [d]: every move loads with the data and settings it had in memory. */
+    private fun startedAgain(d: Device, m: Moves): Moves {
+        val held = m.cards.value.associate { c -> m.store(c.moveId)!!.let { s -> c.moveId to (s.data.value to s.device.value) } }
+        m.flush()
+        m.cards.value.forEach { m.store(it.moveId)!!.close() }
+        val again = moves(d)
+        assertEquals(held.keys, again.cards.value.map { it.moveId }.toSet())
+        for ((id, h) in held) {
+            val s = again.store(id)!!
+            assertEquals(h.second, s.device.value)
+            assertEquals(h.first, s.data.value)
+        }
+        return again
+    }
+
+    /** Hana tried HouseMove out alone in helper mode, so her move has no Organiser, and then took herself out of it. */
+    private fun abandoned(): Pair<Store, ByteArray> {
+        val own = moves(device("Hana's phone")).create("Trying it out", yourName = "Hana")
+        own.setDevice { it.copy(helper = true) }
+        own.createItem("Sofa", null)
+        assertTrue(own.removePerson(own.me!!.id).ok)
+        assertFalse(own.data.value.hasOrganiser())
+        return own to java.io.ByteArrayOutputStream().also { Backup.export(own, it) }.toByteArray()
+    }
+
+    /** [zip] with what it says about itself changed by [f]. */
+    private fun aboutChanged(zip: ByteArray, f: (String) -> String): ByteArray = java.io.ByteArrayOutputStream().also { o ->
+        java.util.zip.ZipOutputStream(o).use { out ->
+            java.util.zip.ZipInputStream(zip.inputStream()).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    val bytes = z.readBytes()
+                    out.putNextEntry(java.util.zip.ZipEntry(e.name))
+                    out.write(if (e.name == "about.json") f(bytes.decodeToString()).toByteArray() else bytes)
+                    out.closeEntry()
+                }
+            }
+        }
+    }.toByteArray()
+
+    /**
+     * The backup of a move with no Organiser, whose maker had taken themselves out of it. The phone that restored it gave
+     * itself a person, an Organiser even, whom the move's rules do not count: gone when the app started again, which then
+     * made yet another. It is the person whose phone made the backup, as they stood there.
+     */
+    @Test
+    fun aBackupOfAMoveWithNoOrganiserLeavesThePhoneAsWhoItWillLoadAs() {
+        val (own, backup) = abandoned()
+        val d = device("New phone")
+        var m = moves(d)
+        m.create("Another move", yourName = "Hana")
+        assertTrue(m.restore({ backup.inputStream() }).ok)
+        assertFalse(m.current.value!!.data.value.hasOrganiser())
+
+        m = startedAgain(d, m)
+        var s = m.store(own.moveId)!!
+        assertEquals(own.moveId, s.moveId)
+        assertEquals(own.me!!.id, s.me!!.id)
+        assertTrue(s.me!!.removed)
+        assertFalse(s.data.value.hasOrganiser())
+        assertEquals(listOf("Sofa"), s.data.value.liveItems.map { it.name })
+        // With no Organiser nothing is refused, and the screens, which ask with can(), offer all the Store allows.
+        for (a in Action.entries) {
+            assertNull(a.name, s.data.value.refusal(s.me, a))
+            assertTrue(a.name, s.can(a))
+        }
+
+        // It writes codes and prints label numbers of its own, and has a place on Hana's list of phones.
+        assertTrue(s.labelRange().intersect(own.labelRange()).isEmpty())
+        assertEquals(2, s.me!!.phones.size)
+        assertNotEquals(own.device.value.letter, s.device.value.letter)
+
+        // "Show everything" on Home: Hana started the move, so she is its Organiser again, here and on disk.
+        s.setDevice { it.copy(helper = false) }
+        assertEquals(Role.ORGANISER, s.myRole)
+        assertFalse(s.me!!.removed)
+        assertTrue(s.addPerson("Omar", Role.DECIDER).ok)
+        m = startedAgain(d, m)
+        s = m.store(own.moveId)!!
+        assertEquals(Role.ORGANISER, s.myRole)
+        assertTrue(s.erase().ok)
+        startedAgain(d, m)
+    }
+
+    /** The same backup, not saying whose phone made it: the phone has a person nobody added, always the same one and never an Organiser. */
+    @Test
+    fun aPhoneThatIsNobodyInAMoveWithNoOrganiserStaysTheSameNobody() {
+        val (own, whole) = abandoned()
+        val backup = aboutChanged(whole) { it.replace(own.me!!.id, "someone else") }
+        val d = device("New phone")
+        var m = moves(d)
+        assertTrue(m.restore({ backup.inputStream() }).ok)
+        val standIn = m.current.value!!.me!!
+        assertEquals(own.moveId, m.current.value!!.moveId)
+        assertTrue(m.current.value!!.labelRange().intersect(own.labelRange()).isEmpty()) // it prints none of the numbers Hana's phone does
+        assertNotEquals(own.me!!.id, standIn.id)
+        assertEquals(Role.HELPER, standIn.role)
+        assertFalse(m.current.value!!.data.value.hasOrganiser())
+        repeat(3) {
+            m = startedAgain(d, m)
+            assertEquals(standIn.id, m.store(own.moveId)!!.me!!.id)
+        }
+
+        // Nothing is refused there, but the switch for helper mode makes nobody an Organiser: it says what Home shows, and is kept.
+        var s = m.store(own.moveId)!!
+        for (a in Action.entries) assertTrue(a.name, s.can(a))
+        for (on in listOf(true, false)) {
+            s.setDevice { it.copy(helper = on) }
+            assertEquals(on, s.device.value.helper)
+            assertEquals(Role.HELPER, s.me!!.role)
+            assertFalse(s.data.value.hasOrganiser())
+            m = startedAgain(d, m)
+            s = m.store(own.moveId)!!
+        }
+        assertEquals(Store.NOT_ITS_FOUNDER, s.addPerson("Omar", Role.DECIDER).reason)
+
+        // Restored once more over itself, it is still the same; erased, the phone starts a move of its own.
+        assertTrue(m.restore({ backup.inputStream() }, replace = true).ok)
+        m = startedAgain(d, m)
+        s = m.store(own.moveId)!!
+        assertEquals(standIn.id, s.me!!.id)
+        assertTrue(s.erase().ok)
+        assertNotEquals(standIn.id, s.me!!.id)
+        assertEquals(listOf(s.me!!.id), s.data.value.people.map { it.id })
+        assertEquals(Role.ORGANISER, s.myRole)
+        assertNotEquals(own.moveId, s.moveId)
+        startedAgain(d, m)
+    }
+
     // ---- Android's own backup ------------------------------------------------------------
 
     @Test
