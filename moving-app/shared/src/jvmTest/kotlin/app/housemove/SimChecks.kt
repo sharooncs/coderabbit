@@ -71,11 +71,38 @@ internal class Judge(val d: AppData) {
     fun decision(i: Item) = i.decisionBy.sum == i.decisionSum() && set(i.decisionBy) { organiser(i.decisionBy) }
     fun room(i: Item) = i.roomBy.sum == i.roomSum() && set(i.roomBy) { organiser(i.roomBy) }
     fun outcome(i: Item, decided: Stamp) = i.outcomeBy.sum == i.outcomeSum() && set(i.outcomeBy) { carriedOut(ProposalKind.ITEM_DECISION, i.id, i.outcomeBy, decided) }
+    fun handover(i: Item, decided: Stamp) = i.handoverBy.sum == i.handoverSum() && set(i.handoverBy) { carriedOut(ProposalKind.ITEM_DECISION, i.id, i.handoverBy, decided) }
+
+    /** Anyone in the move hands over what is to be sold or donated ([decided]); an Organiser may mark anything. */
+    fun handed(i: Item, decided: Disposition) = i.handedOverBy.sum == i.handedOverSum() && set(i.handedOverBy) {
+        val role = book.at(i.handedOverBy.by, i.handedOverBy.at)
+        role == Role.ORGANISER || (role != null && (decided == Disposition.SELL || decided == Disposition.DONATE))
+    }
+
+    fun details(h: Hidden) = h.detailsBy.sum == h.detailsSum() && set(h.detailsBy) { book.at(h.detailsBy.by, h.detailsBy.at).let { it == Role.ORGANISER || it == Role.DECIDER } }
+    fun price(h: Hidden) = h.priceBy.sum == h.priceSum() && set(h.priceBy) { organiser(h.priceBy) }
+    fun sale(h: Hidden, decided: Stamp) = h.saleBy.sum == h.saleSum() && set(h.saleBy) { carriedOut(ProposalKind.ITEM_DECISION, h.id, h.saleBy, decided) }
+    fun collect(c: Collect, decided: Stamp) = c.by.sum == c.collectSum() && set(c.by) { carriedOut(ProposalKind.ITEM_DECISION, c.id, c.by, decided) }
     fun cost(e: Expense) = e.costBy.sum == e.costSum() && set(e.costBy) { organiser(e.costBy) }
     fun paid(e: Expense, costed: Stamp) = e.paidBy.sum == e.paidSum() && set(e.paidBy) { carriedOut(ProposalKind.COST, e.id, e.paidBy, costed) }
     fun plan(t: Task) = t.planBy.sum == t.planSum() && set(t.planBy) { organiser(t.planBy) }
     fun done(t: Task, assignee: String?) =
         t.doneBy.sum == t.doneSum() && set(t.doneBy) { organiser(t.doneBy) || (t.doneBy.by == assignee && book.at(t.doneBy.by, t.doneBy.at) != null) }
+
+    private fun decidedOn(itemId: String) = d.items.firstOrNull { it.id == itemId }?.decisionBy ?: Stamp()
+
+    /** Did whoever set the part [name] of [v] have the right to, with the rest of the record as it stands ([now])? */
+    fun part(name: String, v: Rec, now: Rec): Boolean = when (v) {
+        is Item -> (now as Item).let { i ->
+            when (name) { "decision" -> decision(v); "room" -> room(v); "outcome" -> outcome(v, i.decisionBy); "handover" -> handover(v, i.decisionBy); else -> handed(v, i.disposition) }
+        }
+        is Hidden -> when (name) { "details" -> details(v); "price" -> price(v); else -> sale(v, decidedOn(v.id)) }
+        is Collect -> collect(v, decidedOn(v.id))
+        is Expense -> paid(v, (now as Expense).costBy)
+        is Task -> done(v, (now as Task).assignedTo)
+        is Proposal -> state(v)
+        else -> throw IllegalArgumentException("no such part: $name")
+    }
 
     fun settings(m: MoveInfo) = m.changedBy.sum == m.settingsSum() && set(m.changedBy) { organiser(m.changedBy) }
     fun state(p: Proposal): Boolean {
@@ -152,6 +179,43 @@ internal class Judge(val d: AppData) {
     fun leftOut(p: Proposal): Boolean = author(p) || p.deleted
 }
 
+/**
+ * Who was ever given which role, rightly or not, as these people have it, and since when. What someone did from then on can
+ * turn out to have been theirs to do once a phone hears more, so no merge may forget it.
+ */
+internal class EverGiven(people: Collection<Person>) {
+    private val since = HashMap<Pair<String, Role>, Long>()
+
+    init {
+        // An open grant is only ever good for whoever started the move: the first of them all.
+        val start = people.flatMap { p -> p.grants.filter { it.by.isEmpty() }.map { p.id to it.at } }.minWithOrNull(compareBy({ it.second }, { it.first }))
+        for (p in people) for (g in p.grants) if (!g.removed && (g.by.isNotEmpty() || start == p.id to g.at)) since.merge(p.id to g.role, g.at, ::minOf)
+    }
+
+    private fun was(s: Stamp, vararg roles: Role) = roles.any { r -> since[s.by to r].let { it != null && it <= s.at } }
+    fun organiser(s: Stamp) = was(s, Role.ORGANISER)
+    fun decider(s: Stamp) = was(s, Role.ORGANISER, Role.DECIDER)
+    fun member(s: Stamp) = was(s, Role.ORGANISER, Role.DECIDER, Role.HELPER)
+    val severalOrganisers get() = since.keys.count { it.second == Role.ORGANISER } > 1
+}
+
+/** Does the check value over the part [name] of this record hold? */
+private fun holds(name: String, r: Rec): Boolean = when (r) {
+    is Item -> when (name) {
+        "decision" -> r.decisionBy.sum == r.decisionSum()
+        "room" -> r.roomBy.sum == r.roomSum()
+        "outcome" -> r.outcomeBy.sum == r.outcomeSum()
+        "handover" -> r.handoverBy.sum == r.handoverSum()
+        else -> r.handedOverBy.sum == r.handedOverSum()
+    }
+    is Hidden -> when (name) { "details" -> r.detailsBy.sum == r.detailsSum(); "price" -> r.priceBy.sum == r.priceSum(); else -> r.saleBy.sum == r.saleSum() }
+    is Collect -> r.by.sum == r.collectSum()
+    is Expense -> r.paidBy.sum == r.paidSum()
+    is Task -> r.doneBy.sum == r.doneSum()
+    is Proposal -> r.decided.sum == r.stateSum()
+    else -> false
+}
+
 // ---- the parts of a record --------------------------------------------------------------
 
 /** A record without its protected parts and without what merely follows from other records. */
@@ -187,8 +251,16 @@ internal fun parts(r: Any): List<Pair<String, String>> = when (r) {
         "decision" to "${r.disposition} ${r.price} ${r.deadlineDay} by ${r.decisionBy}",
         "room" to "${r.destRoomId} by ${r.roomBy}",
         "outcome" to "${r.listed} ${r.gone} ${r.soldFor} by ${r.outcomeBy}",
+        "handover" to "${r.handoverTo} ${r.paid} by ${r.handoverBy}",
+        "handed" to "${r.handedOver} by ${r.handedOverBy}",
         "gone" to "${r.deleted} by ${r.deletedBy}",
     )
+    is Hidden -> listOf(
+        "details" to "${r.value}|${r.make}|${r.model}|${r.serial}|${r.boughtDay}|${r.warrantyDay} by ${r.detailsBy}",
+        "price" to "${r.price} by ${r.priceBy}",
+        "sale" to "${r.soldFor} by ${r.saleBy}",
+    )
+    is Collect -> listOf("collect" to "${r.to} ${r.amount} by ${r.by}")
     is Box -> listOf("gone" to "${r.deleted} by ${r.deletedBy}")
     is Room -> listOf("gone" to "${r.deleted} by ${r.deletedBy}")
     is Photo -> listOf("gone" to "${r.deleted} by ${r.deletedBy}")
@@ -203,7 +275,11 @@ internal fun parts(r: Any): List<Pair<String, String>> = when (r) {
 }
 
 private fun stampOf(r: Any, part: String): Stamp = when (r) {
-    is Owned -> if (part == "gone") r.deletedBy else if (r is Item) when (part) { "decision" -> r.decisionBy; "room" -> r.roomBy; else -> r.outcomeBy } else Stamp()
+    is Owned -> if (part == "gone") r.deletedBy else if (r is Item) when (part) {
+        "decision" -> r.decisionBy; "room" -> r.roomBy; "handover" -> r.handoverBy; "handed" -> r.handedOverBy; else -> r.outcomeBy
+    } else Stamp()
+    is Hidden -> when (part) { "details" -> r.detailsBy; "price" -> r.priceBy; else -> r.saleBy }
+    is Collect -> r.by
     is Task -> if (part == "plan") r.planBy else r.doneBy
     is Expense -> if (part == "cost") r.costBy else r.paidBy
     is MoveInfo -> r.changedBy
@@ -221,8 +297,16 @@ private fun isReset(r: Any, part: String): Boolean {
         is Item -> when (part) {
             "decision" -> r.disposition == Disposition.UNDECIDED && r.price == null && r.deadlineDay == null
             "room" -> true
+            "handover" -> r.handoverTo == null && !r.paid
+            "handed" -> !r.handedOver
             else -> !r.listed && !r.gone && r.soldFor == null
         }
+        is Hidden -> when (part) {
+            "details" -> r.value == null && r.make.isEmpty() && r.model.isEmpty() && r.serial.isEmpty() && r.boughtDay == null && r.warrantyDay == null
+            "price" -> r.price == null
+            else -> r.soldFor == null
+        }
+        is Collect -> r.to.isEmpty() && r.amount == null
         is Task -> part == "done" && !r.done
         is Expense -> part == "paid" && r.planned
         else -> false
@@ -299,6 +383,8 @@ internal class SimChecks(private val sim: Simulation) {
         val ref = full.firstOrNull() ?: c[0]
         same(c, full, ref)
         lost(c, full, ref)
+        lostParts(c, full, ref)
+        lostPeople(c, ref)
         rules(ref.data, full.isNotEmpty())
         helpers(c, book)
         for (p in sim.phones) counted(p)
@@ -426,16 +512,16 @@ internal class SimChecks(private val sim: Simulation) {
         for ((k, r) in ref.data.records()) end[k] = r
         end[Simulation.MOVE] = ref.data.move
         val judge = Judge(ref.data)
-        val costs = sim.versions.keys.filter { it.startsWith("expense:") }.map { it.substringAfter(':') }.toSet()
         val oldestKept = ref.data.activity.minOfOrNull { it.at } ?: 0
         // A task or a cost these phones only ever held as a version that did not stand is looked at as well.
-        fun versionOf(k: String) = if (k.startsWith("taskversion:") || k.startsWith("costversion:")) k.replace("taskversion:", "task:").replace("costversion:", "expense:").substringBefore('@') else k
-        for (k in c.flatMap { p -> p.held.keys.map(::versionOf) }.toSortedSet()) {
+        // So is a receipt or a person they only ever held set aside. The parts that are set aside are looked at on their own ([lostParts]).
+        fun versionOf(k: String) = if (k.startsWith("aside-")) k.removePrefix("aside-") else if (k.startsWith("taskversion:") || k.startsWith("costversion:")) k.replace("taskversion:", "task:").replace("costversion:", "expense:").substringBefore('@') else k
+        for (k in c.flatMap { p -> p.held.keys.filter { !(it.startsWith("aside-") && '#' in it) }.map(::versionOf) }.toSortedSet()) {
             val id = k.substringAfter(':')
-            val written = sim.versions[k] ?: emptyList<Any>()
+            val written = sim.versions[k].orEmpty() + sim.versions["aside-$k"].orEmpty()
             if (written.any { hidden(it) } && full.isEmpty()) continue // only Helpers' phones are left, and they are not sent these
             val type = k.substringBefore(':')
-            val stamps = c.flatMap { it.held[k] ?: emptySet() }.toSet()
+            val stamps = c.flatMap { it.held[k].orEmpty() + it.held["aside-$k"].orEmpty() }.toSet()
             // A cost or a task is nothing but its protected parts. A version written by someone who, as it turned out, had no right to
             // (their phone had not heard that they had been removed or made a Helper) rightly does not stand, so it does not count here.
             val versioned = type == "task" || type == "expense"
@@ -453,8 +539,9 @@ internal class SimChecks(private val sim: Simulation) {
                     // Left out by the rules: nobody with the right to make it ever did.
                     "task", "expense" -> stands == null
                     "proposal" -> written.isNotEmpty() && written.all { !judge.author(it as Proposal) }
-                    "person" -> judge.book.now(id) == null
-                    "photo" -> written.isNotEmpty() && written.all { it is Photo && it.kind == PhotoKind.RECEIPT && it.ownerId in costs && it.by.isNotEmpty() && judge.book.at(it.by, it.createdAt) != Role.ORGANISER }
+                    "person" -> true // looked at with every grant these phones knew of ([lostPeople]): the end has none of someone who is not in it
+                    // A receipt whose author could not pay that cost, an Organiser or not. Until 2.7 any but an Organiser's was let go here.
+                    "photo" -> written.isNotEmpty() && written.all { it is Photo && !judge.receipt(it) }
                     "activity" -> ref.data.activity.size >= ACTIVITY_KEEP && written.all { (it as Activity).at <= oldestKept }
                     else -> false
                 }
@@ -494,6 +581,46 @@ internal class SimChecks(private val sim: Simulation) {
         }
         val printed = c.maxOf { it.labelsSeen }
         if (ref.data.move.labelsPrinted != printed) broke(LOST, "labels were printed up to $printed, but the move ended at ${ref.data.move.labelsPrinted}")
+        for (p in ref.data.photos) if ("photo:" + p.id in sim.leftOut) note("receipts that a phone set aside on the news it had, and that count at the end")
+        for (p in ref.data.people) if ("person:" + p.id in sim.leftOut) note("people that a phone set aside on the news it had, and that are in the move at the end")
+    }
+
+    /**
+     * Of every version of a decision, or of any other part that is kept when it does not stand, that one of these phones ever
+     * held, standing or not, the newest whose author had the right to it is the one that stands: whatever order the news of who
+     * had which role arrived in, and whatever someone who turned out to have had none made of it later.
+     */
+    private fun lostParts(c: List<Simulation.Phone>, full: List<Simulation.Phone>, ref: Simulation.Phone) {
+        val end = ref.data.records().toMap()
+        val judge = Judge(ref.data)
+        val all = HashMap<PartKey, Rec>()
+        for (p in c) all += p.heldParts
+        for ((what, versions) in all.entries.groupBy { it.key.record to it.key.part }.toSortedMap(compareBy({ it.first }, { it.second }))) {
+            val (k, part) = what
+            val rec = end[k] ?: continue // a cost or a task that does not stand has no parts to look at
+            if (hidden(rec) && full.isEmpty()) continue
+            val now = stampOf(rec, part)
+            val stands = versions.filter { judge.part(part, it.value, rec) }.maxByOrNull { it.key.stamp.at } ?: continue
+            if (now.at < stands.key.stamp.at) {
+                broke(LOST, "the $part of $k ended as ${now.by.take(8)} had it at ${now.at}, not as ${stands.key.stamp.by.take(8)} rightly set it at ${stands.key.stamp.at}\n      set: ${short(stands.value)}\n      at the end: ${short(rec)}", k.substringAfter(':'))
+            } else if (PartKey(k, part, now).toString() in sim.leftOut) note("decisions and other parts that a phone set aside on the news it had, and that stand at the end")
+        }
+    }
+
+    /** Everyone whom somebody with the right to added is in the move at the end, as their grants have it: every grant that any of these phones ever knew of. */
+    private fun lostPeople(c: List<Simulation.Phone>, ref: Simulation.Phone) {
+        val grants = HashMap<String, HashSet<Grant>>()
+        for (p in c) for ((id, g) in p.heldGrants) grants.getOrPut(id) { HashSet() } += g
+        val start = grants.entries.flatMap { (id, g) -> g.filter { it.by.isEmpty() }.map { id to it.at } }.minWithOrNull(compareBy({ it.second }, { it.first }))?.first
+        // Whoever has none but their own is nobody the move knows, but for the person who started it: a phone's stand-in for someone it did not know.
+        val book = RoleBook(grants.filter { (id, g) -> id == start || g.any { it.by.isNotEmpty() && it.by != id } }.map { (id, g) -> Person(id, grants = g.toList()) })
+        for (id in grants.keys.sorted()) {
+            val now = book.now(id) ?: continue
+            val p = ref.data.person(id)
+            if (p == null) broke(LOST, "person:$id was rightly added as ${now.first.label} and is not in the move at the end: ${grants[id]}", id)
+            else if (p.role != now.first || p.removed != now.second) broke(LOST, "person:$id ended as ${p.role}${if (p.removed) ", removed" else ""}, but all the grants there were say ${now.first}${if (now.second) ", removed" else ""}", id)
+        }
+        for (p in ref.data.aside.people) if (p.id in ref.data.people.map { it.id }) broke(LOST, "person:${p.id} is both in the move and set aside", p.id)
     }
 
     /** The rules, checked on what stands at the end, with the roles people had at the time of each stamp. */
@@ -506,6 +633,8 @@ internal class SimChecks(private val sim: Simulation) {
             if (unsigned(i.decisionBy)) broke(RULES, "the decision ${i.disposition} on item ${i.id.take(8)} carries nobody's name, though the move had an Organiser then", i.id)
             if (!j.room(i)) broke(RULES, "the room of item ${i.id.take(8)} was set by ${who(i.roomBy)}", i.id, i.roomBy.by)
             if (unsigned(i.roomBy)) broke(RULES, "the room of item ${i.id.take(8)} carries nobody's name, though the move had an Organiser then", i.id)
+            if (!j.handover(i, i.decisionBy)) broke(RULES, "the hand-over of item ${i.id.take(8)} was arranged by ${who(i.handoverBy)}", i.id, i.handoverBy.by)
+            if (!j.handed(i, i.disposition)) broke(RULES, "item ${i.id.take(8)} (${i.disposition}) was marked handedOver=${i.handedOver} by ${who(i.handedOverBy)}", i.id, i.handedOverBy.by)
             if (!j.outcome(i, i.decisionBy)) broke(RULES, "item ${i.id.take(8)} was marked listed=${i.listed} gone=${i.gone} by ${who(i.outcomeBy)}", i.id, i.outcomeBy.by)
             if (unsigned(i.outcomeBy)) broke(RULES, "the outcome of item ${i.id.take(8)} carries nobody's name, though the move had an Organiser then", i.id)
             if (i.decisionBy.by.isEmpty() && i.decisionBy.at == 0L && (i.disposition != Disposition.UNDECIDED || i.price != null)) broke(RULES, "item ${i.id.take(8)} is ${i.disposition} with no decision on record", i.id)
@@ -538,6 +667,15 @@ internal class SimChecks(private val sim: Simulation) {
             for (h in d.hidden) for ((part, s) in listOf("details" to h.detailsBy, "asking price" to h.priceBy, "sale amount" to h.saleBy)) {
                 if (unsigned(s)) broke(RULES, "the $part of item ${h.id.take(8)} carry nobody's name, though the move had an Organiser then: ${short(h)}", h.id)
             }
+            for (h in d.hidden) {
+                val decided = d.items.firstOrNull { it.id == h.id }?.decisionBy ?: Stamp()
+                if (!j.details(h)) broke(RULES, "the details of item ${h.id.take(8)} were set by ${who(h.detailsBy)}", h.id, h.detailsBy.by)
+                if (!j.price(h)) broke(RULES, "the asking price of item ${h.id.take(8)} was set by ${who(h.priceBy)}", h.id, h.priceBy.by)
+                if (!j.sale(h, decided)) broke(RULES, "what item ${h.id.take(8)} sold for was set by ${who(h.saleBy)}", h.id, h.saleBy.by)
+            }
+            for (x in d.collect) if (!j.collect(x, d.items.firstOrNull { it.id == x.id }?.decisionBy ?: Stamp())) broke(RULES, "what is to be collected for item ${x.id.take(8)} was set by ${who(x.by)}", x.id, x.by.by)
+            // What is set aside is there because it does not count: nothing that does is among it.
+            for (p in d.aside.receipts) if (j.receipt(p)) broke(RULES, "receipt ${p.id.take(8)} is set aside, though ${p.by.take(8)} could pay that cost", p.id, p.ownerId)
             for (x in d.collect) if (unsigned(x.by)) broke(RULES, "what is to be collected for item ${x.id.take(8)} carries nobody's name, though the move had an Organiser then", x.id)
         }
         for (x in d.damage) if (unsigned(x.clearedBy)) broke(RULES, "damage report ${x.id.take(8)} carries nobody's name, though the move had an Organiser then", x.id, x.thingId)
@@ -571,12 +709,14 @@ internal class SimChecks(private val sim: Simulation) {
 
     private fun helpers(c: List<Simulation.Phone>, book: RoleBook) {
         val kinds = HashMap<String, Photo>()
-        for (p in sim.phones) for (ph in p.data.photos) kinds.putIfAbsent(ph.file, ph)
+        for (p in sim.phones) for (ph in p.data.photos + p.data.aside.receipts) kinds.putIfAbsent(ph.file, ph)
         for (p in c) {
             if (p.sawMore || !book.onlyEver(p.personId, Role.HELPER)) continue
             val d = p.data
             for (e in d.expenses + d.costVersions) broke(HELPERS, "${p.tag}, never anything but a Helper, holds cost ${e.id.take(8)}: ${short(e)}", e.id)
             for (x in d.proposals) if (x.kind == ProposalKind.COST) broke(HELPERS, "${p.tag}, never anything but a Helper, holds cost suggestion ${x.id.take(8)}", x.id)
+            for (x in d.aside.receipts) if (x.by !in p.selves) broke(HELPERS, "${p.tag}, never anything but a Helper, holds the receipt ${x.id.take(8)} taken by ${x.by.take(8)}, set aside", x.id)
+            for ((k, x) in d.aside.parts()) if (hidden(x)) broke(HELPERS, "${p.tag}, never anything but a Helper, holds $k, set aside: ${short(x)}", x.id)
             for (x in d.hidden) broke(HELPERS, "${p.tag}, never anything but a Helper, holds the hidden details of ${x.id.take(8)}", x.id)
             for (x in d.refused) broke(HELPERS, "${p.tag}, never anything but a Helper, holds the refused change ${x.id.take(8)}", x.id)
             for (x in d.collect) if (x.to != p.personId) broke(HELPERS, "${p.tag}, never anything but a Helper, holds what someone else is to collect for ${x.id.take(8)}", x.id)
@@ -689,7 +829,8 @@ internal class SimChecks(private val sim: Simulation) {
             val length = sim.born[f.name]
             if (length != null && !wholeOrSmall(f, length)) broke(PHOTOS, "${p.tag} has ${f.name} with ${f.length()} bytes instead of $length")
         }
-        for (p in c) for (ph in p.data.livePhotos) {
+        // A receipt that is set aside counts for this like any other: its file has to be there once it counts.
+        for (p in c) for (ph in p.data.livePhotos + p.data.aside.receipts.filter { !it.deleted }) {
             if (ph.kind in HIDDEN_KINDS && p !in full) continue
             val length = sim.born[ph.file] ?: continue
             fun whole(q: Simulation.Phone) = File(q.store.photoDir, ph.file).let { it.isFile && it.length() == length }
@@ -773,9 +914,11 @@ internal class SimChecks(private val sim: Simulation) {
 
     private fun notSent(from: Simulation.Phone, to: Simulation.Phone, data: AppData, files: List<String>, senders: AppData) {
         for (e in data.expenses + data.costVersions) broke(HELPERS, "${from.tag} sent cost ${e.id.take(8)} to ${to.tag}, whom it knew to be a Helper", e.id, to.personId)
+        for (p in data.aside.receipts) broke(HELPERS, "${from.tag} sent the receipt ${p.id.take(8)}, set aside, to ${to.tag}, whom it knew to be a Helper", p.id, to.personId)
+        for ((k, x) in data.aside.parts()) if (hidden(x)) broke(HELPERS, "${from.tag} sent $k, set aside, to ${to.tag}, whom it knew to be a Helper", x.id, to.personId)
         for (p in data.proposals) if (p.kind == ProposalKind.COST) broke(HELPERS, "${from.tag} sent cost suggestion ${p.id.take(8)} to ${to.tag}, whom it knew to be a Helper", p.id, to.personId)
         for (p in data.photos) if (p.kind in HIDDEN_KINDS) broke(HELPERS, "${from.tag} sent the ${p.kind} photo ${p.id.take(8)} to ${to.tag}, whom it knew to be a Helper", p.id, to.personId)
-        val secret = senders.photos.filter { it.kind in HIDDEN_KINDS }.map { it.file }.toSet()
+        val secret = (senders.photos + senders.aside.receipts).filter { it.kind in HIDDEN_KINDS }.map { it.file }.toSet()
         for (f in files) if (f in secret) broke(HELPERS, "${from.tag} sent the file of a receipt or serial-label photo to ${to.tag}, whom it knew to be a Helper", to.personId)
     }
 
@@ -788,6 +931,14 @@ internal class SimChecks(private val sim: Simulation) {
         for ((k, r) in before.records()) mine[k] = r
         for ((k, r) in got.records()) theirs[k] = r
         for ((k, r) in after.records()) out[k] = r
+        // A receipt or a person set aside on either phone goes into the merge like any other.
+        for ((side, d) in listOf(mine to before, theirs to got)) {
+            for (p in d.aside.receipts) side["photo:" + p.id] = p
+            for (p in d.aside.people) side["person:" + p.id] = p
+        }
+        val ever = EverGiven(before.everyone + got.everyone)
+        val book = RoleBook(after.everyone.filter { p -> p.grants.any { it.by.isNotEmpty() } || after.people.any { it.id == p.id } })
+        val suggested = (before.proposals + got.proposals).mapTo(HashSet()) { Triple(it.kind, it.targetId, it.by) }
         fun bad(what: String, k: String) = broke(MERGE, "a merge on ${p.tag} $what $k\n      had: ${short(mine[k])}\n      got: ${short(theirs[k])}\n      kept: ${short(out[k])}", k.substringAfter(':'))
         // A phone whose person is a Helper before and after takes in nothing of what Helpers are not sent, whatever the other phone thought.
         fun helperOn(d: AppData, me: String) = d.people.any { it.role == Role.ORGANISER && !it.removed } && (d.person(me)?.let { it.removed || it.role == Role.HELPER } ?: true)
@@ -795,14 +946,17 @@ internal class SimChecks(private val sim: Simulation) {
         if (asHelper) {
             fun share(d: AppData) = listOf(
                 d.expenses.toSet(), d.photos.filter { it.kind in HIDDEN_KINDS }.toSet(), d.proposals.filter { it.kind == ProposalKind.COST }.toSet(),
-                d.hidden.toSet(), d.refused.toSet(), d.costVersions.toSet(),
+                d.hidden.toSet(), d.refused.toSet(), d.costVersions.toSet(), d.aside.receipts.toSet(), d.aside.parts().filter { hidden(it.second) }.toSet(),
             )
             if (share(before) != share(after)) broke(HELPERS, "${p.tag}, a Helper's phone, took in costs, cost suggestions or receipt or serial-label photos in a merge", p.personId)
         }
 
-        /** The part of the result must be the newest one that was allowed, of the copies that went in. */
+        // Every version of a part that is kept when it does not stand, by record and part: on either phone's copy, or set aside there.
+        val partsIn = (before.partVersions() + got.partVersions()).groupBy { it.first.record to it.first.part }
+
+        /** The part of the result must be the newest one that was allowed, of the copies that went in and those that were set aside. */
         fun part(k: String, name: String, copies: List<Any>, result: Any, ok: (Any) -> Boolean) {
-            val good = copies.filter(ok)
+            val good = (copies + partsIn[k to name].orEmpty().map { it.second }).filter(ok)
             val kept = parts(result).first { it.first == name }.second
             if (good.isEmpty()) {
                 if (name == "settings") return // nobody had the right on either copy: the newer one stands as it is
@@ -814,12 +968,15 @@ internal class SimChecks(private val sim: Simulation) {
         }
 
         // Of a task or a cost every version either phone held goes in, those kept beside the one that stands as well.
-        val versionsIn = (before.taskVersions + got.taskVersions + before.costVersions + got.costVersions).groupBy { (if (it is Task) "task:" else "expense:") + it.id }
+        // So does what was said of whether it is done or paid.
+        val versionsIn = (
+            before.taskVersions + got.taskVersions + before.costVersions + got.costVersions + before.aside.done + got.aside.done + before.aside.paid + got.aside.paid
+            ).groupBy { (if (it is Task) "task:" else "expense:") + it.id }
         val versionsOut = (after.taskVersions + after.costVersions).mapTo(HashSet()) { versionKey(it) }
         val madeOrganiser = (before.people + got.people).flatMap { p -> p.grants.filter { it.role == Role.ORGANISER && !it.removed }.map { p.id to it.at } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.min() }
         for (k in (mine.keys + theirs.keys + versionsIn.keys).toSortedSet()) {
-            if (k.startsWith("taskversion:") || k.startsWith("costversion:")) continue // looked at with the task or the cost they are versions of
+            if (k.startsWith("taskversion:") || k.startsWith("costversion:") || k.startsWith("aside-")) continue // looked at with the record they are versions of
             val a = mine[k]
             val b = theirs[k]
             val r = out[k]
@@ -843,11 +1000,21 @@ internal class SimChecks(private val sim: Simulation) {
                     "task" -> copies.none { j.plan(it as Task) }
                     "expense" -> copies.none { j.cost(it as Expense) }
                     "proposal" -> !j.author((a ?: b) as Proposal)
-                    "person" -> j.book.now(k.substringAfter(':')) == null
-                    "photo" -> listOfNotNull(a, b).all { it is Photo && it.kind == PhotoKind.RECEIPT && it.by.isNotEmpty() }
+                    "person" -> book.now(k.substringAfter(':')) == null
+                    "photo" -> listOfNotNull(a, b).all { it is Photo && !j.receipt(it) }
                     else -> false
                 }
                 if (!mayGo) bad("dropped", k)
+                // Whom somebody seems not to have had the right to add, and a receipt likewise, are not forgotten either.
+                val could = when (val x = a ?: b) {
+                    is Person -> (a as Person?)?.grants.orEmpty().plus((b as Person?)?.grants.orEmpty()).any { g -> !g.removed && ever.organiser(Stamp(g.by, g.at)) }
+                    is Photo -> Stamp(x.by, x.createdAt).let { s -> ever.organiser(s) || (ever.decider(s) && Triple(ProposalKind.COST, x.ownerId, x.by) in suggested) }
+                    else -> false
+                }
+                if (could) {
+                    if ("aside-$k" !in out) bad("forgot", k)
+                    sim.leftOut += k
+                }
                 continue
             }
             // A phone this one let in as it is (its person counts in nobody's name here) gets a Helper's grant in this phone's
@@ -884,7 +1051,11 @@ internal class SimChecks(private val sim: Simulation) {
                     part(k, "decision", copies, r) { j.decision(it as Item) }
                     part(k, "room", copies, r) { j.room(it as Item) }
                     part(k, "outcome", copies, r) { j.outcome(it as Item, r.decisionBy) }
+                    part(k, "handover", copies, r) { j.handover(it as Item, r.decisionBy) }
+                    part(k, "handed", copies, r) { j.handed(it as Item, r.disposition) }
                 }
+                is Hidden -> for (name in listOf("details", "price", "sale")) part(k, name, copies, r) { j.part(name, it as Hidden, r) }
+                is Collect -> part(k, "collect", copies, r) { j.part("collect", it as Collect, r) }
                 is Task -> {
                     part(k, "plan", copies, r) { j.plan(it as Task) }
                     part(k, "done", copies, r) { j.done(it as Task, r.assignedTo) }
@@ -910,6 +1081,28 @@ internal class SimChecks(private val sim: Simulation) {
                         if (final.none { it.decided.at == at && it.state == r.state && it.decided == r.decided }) bad("did not keep the latest approval or refusal of", k)
                     } else if ((r.state == ProposalState.APPROVED || r.state == ProposalState.DECLINED) && r.kind != ProposalKind.QUESTION) bad("approved or declined by itself", k)
                 }
+            }
+        }
+        // Of those parts too, none is forgotten that more news could still make stand.
+        val asideNow = after.aside.parts().mapTo(HashSet()) { it.first }
+        for ((what, versions) in partsIn) {
+            val (k, name) = what
+            if (asHelper && versions.any { hidden(it.second) }) continue
+            val r = out[k]
+            val stands = r?.let { stampOf(it, name) }
+            fun good(v: Rec) = r != null && j.part(name, v, r)
+            fun could(s: Stamp, v: Rec): Boolean = ever.organiser(s) || when (name) {
+                "details" -> ever.decider(s)
+                "outcome", "handover", "sale", "collect" -> ever.decider(s) && Triple(ProposalKind.ITEM_DECISION, v.id, s.by) in suggested
+                "paid" -> ever.decider(s) && Triple(ProposalKind.COST, v.id, s.by) in suggested
+                "handed" -> ever.member(s)
+                "done" -> ever.member(s) && (r as Task?)?.assignedTo == s.by
+                else -> false
+            }
+            val others = versions.distinctBy { it.first }.filter { (key, v) -> key.stamp != stands && holds(name, v) && (if (good(v)) ever.severalOrganisers else could(key.stamp, v)) }
+            for ((key, v) in others.sortedByDescending { it.first.stamp.at }.take(VERSIONS_KEPT)) {
+                if (key !in asideNow) bad("forgot what ${key.stamp.by.take(8)} made at ${key.stamp.at} of the $name of", k)
+                if (!good(v) && key.stamp.at > (stands?.at ?: -1)) sim.leftOut += key.toString()
             }
         }
         part(Simulation.MOVE, "settings", listOf(before.move, got.move), after.move) { j.settings(it as MoveInfo) }

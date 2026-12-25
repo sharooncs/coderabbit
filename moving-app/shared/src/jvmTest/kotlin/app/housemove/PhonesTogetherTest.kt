@@ -113,7 +113,7 @@ class PhonesTogetherTest {
             d.photos.filter { costs || it.kind !in HIDDEN_FROM_HELPERS }.toSet(),
             // What else Helpers are not sent (2.1), and what every phone holds alike.
             if (costs) listOf(d.hidden.toSet(), d.collect.toSet(), d.refused.toSet(), d.costVersions) else 0,
-            d.damage.toSet(), d.lines.toSet(), d.taskVersions,
+            d.damage.toSet(), d.lines.toSet(), d.taskVersions, if (costs) d.aside else d.aside.forHelpers(),
         )
     }
 

@@ -7,12 +7,15 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 import kotlin.concurrent.thread
 
 /** Phones meeting over the network (localhost here): invites, who is let in, and what a Helper's phone is sent. */
@@ -488,6 +491,53 @@ class SyncPeopleTest {
         assertEquals(195.0, asha.data.value.expense("van")!!.amount, 0.0) // the real one
         assertEquals(60.0, asha.data.value.expense("fuel")!!.amount, 0.0)
         assertTrue(File(asha.photoDir, later.name).isFile)
+    }
+
+    /**
+     * Asha removes Omar, whose phone, not knowing, makes Pia a Decider. That never counted, so the receipt Pia then attaches
+     * is an Organiser's; but Omar's phone, hers and Dee's hear of the demotion first, and list no such receipt. Its file
+     * goes along with it all the same, so when Asha's phone hears of it from Dee's alone, both the receipt and the photo are
+     * there. Hal's phone is sent neither, before or after.
+     */
+    @Test
+    fun theFileOfAReceiptThatDoesNotSeemToCountGoesWithItToEveryPhoneButAHelpers() {
+        val asha = store("Asha")
+        asha.put(Expense(id = "van", title = "Van hire", amount = 180.0, planned = true))
+        val (omar, pia) = listOf("Omar", "Pia").map { invited(asha, it, Role.ORGANISER) }
+        val dee = invited(asha, "Dee", Role.DECIDER)
+        val hal = invited(asha, "Hal", Role.HELPER)
+        for (p in listOf(omar, pia, dee, hal)) assertTrue(sync(asha, p).second.ok)
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        // These phones go by the real clock, and it is the later of the two that never counted.
+        Thread.sleep(5)
+        assertTrue(omar.setRole(pia.me!!.id, Role.DECIDER).ok)
+        Thread.sleep(5)
+        val file = pia.newPhotoFile().apply { writeBytes(ByteArray(2500) { (it % 251).toByte() }) }
+        val bytes = file.readBytes()
+        val receipt = pia.attachReceipt("van", file).valueOrNull()!!
+        fun fileOn(s: Store) = File(s.photoDir, receipt.file)
+
+        assertTrue(sync(omar, pia).second.ok)
+        // A Helper's phone in between, which takes nothing of it along.
+        assertTrue(sync(pia, hal).second.ok)
+        assertTrue(sync(pia, dee).second.ok)
+        for (s in listOf(omar, pia, dee)) {
+            assertEquals(Role.DECIDER, s.data.value.person(pia.me!!.id)!!.role)
+            assertTrue(s.data.value.photos.isEmpty())
+            assertArrayEquals(bytes, fileOn(s).readBytes())
+        }
+        // A backup made meanwhile has the file too.
+        val zip = ByteArrayOutputStream().also { Backup.export(dee, it) }.toByteArray()
+        assertTrue(ZipInputStream(ByteArrayInputStream(zip)).use { z -> generateSequence { z.nextEntry }.any { it.name == "photos/" + receipt.file } })
+
+        assertTrue(sync(asha, dee).second.ok)
+        for (s in listOf(asha, dee)) {
+            assertEquals(listOf(receipt.id), s.data.value.photosOf("van", PhotoKind.RECEIPT).map { it.id })
+            assertArrayEquals(bytes, fileOn(s).readBytes())
+        }
+        for (p in listOf(asha, dee)) assertTrue(sync(p, hal).second.ok)
+        assertFalse(fileOn(hal).exists())
+        assertTrue(hal.data.value.photos.isEmpty() && hal.data.value.aside.receipts.isEmpty())
     }
 
     @Test

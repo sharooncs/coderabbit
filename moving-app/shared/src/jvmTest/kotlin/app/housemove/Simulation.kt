@@ -131,6 +131,12 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
 
         /** Every version (by its stamp) of each record this phone has ever held. */
         val held = HashMap<String, HashSet<Long>>()
+
+        /** Every version of each part of a record this phone has ever held, standing or set aside, with a record that has it ([partVersions]). */
+        val heldParts = HashMap<PartKey, Rec>()
+
+        /** Every grant this phone has ever known of, by whom it was given. */
+        val heldGrants = HashMap<String, HashSet<Grant>>()
         var labelsSeen = 0
         var backup: ByteArray? = null
 
@@ -142,6 +148,13 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
             val mine = held[key] ?: return@synchronized
             mine.removeIf { it <= upTo }
             if (mine.isEmpty()) held.remove(key)
+        }
+
+        /** The same for the parts of what Helpers are not sent: what this phone no longer holds and [theirs] does is that phone's to keep. */
+        fun gaveAwayParts(theirs: AppData) = synchronized(lock) {
+            val still = data.partVersions().mapTo(HashSet()) { it.first }
+            val there = theirs.partVersions().mapTo(HashSet()) { it.first }
+            heldParts.entries.removeIf { (k, r) -> hidden(r) && k !in still && k in there }
         }
 
         /** An edit opened on a screen earlier and not saved yet. */
@@ -164,6 +177,9 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
         fun hold(d: AppData = data, s: Store = store) = synchronized(lock) {
             val me = s.device.value.personId
             for ((k, r) in d.records()) held.getOrPut(k) { HashSet() }.add(r.updatedAt)
+            for ((k, r) in d.partVersions()) heldParts[k] = r
+            // Who was in a move of its own that a phone brought its things from stays behind there.
+            if (::store.isInitialized && s === store) for (p in d.everyone) heldGrants.getOrPut(p.id) { HashSet() } += p.grants
             held.getOrPut(MOVE) { HashSet() }.add(d.move.updatedAt)
             if (d.move.labelsPrinted > labelsSeen) labelsSeen = d.move.labelsPrinted
             if (d.person(me)?.role.let { it != null && it != Role.HELPER }) sawMore = true
@@ -211,7 +227,7 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
     /** Photo files the phones made, with their length. */
     val born = HashMap<String, Long>()
 
-    /** Versions of tasks and costs that some merge left out because their author seemed to have had no right to make them ([versionKey]). */
+    /** What some merge left out because its author seemed to have had no right to it: versions of tasks and costs ([versionKey]), parts ([PartKey]), receipts and people. */
     val leftOut: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
     /** Phones that could still sync with each other when everything had gone quiet. */
@@ -293,9 +309,13 @@ internal class Simulation(val seed: Long, private val root: File, private val ro
                 for ((key, x) in peer.data.records()) m.merge(key, x.updatedAt, ::maxOf)
                 for (x in peer.data.expenses) m.merge(versionKey(x), x.updatedAt, ::maxOf)
                 for (x in peer.data.costVersions) m.merge("expense:" + x.id, x.updatedAt, ::maxOf)
+                // A receipt that counts on one phone can be set aside on the other. It is held all the same.
+                for (x in peer.data.aside.receipts) m.merge("photo:" + x.id, x.updatedAt, ::maxOf)
+                for (x in peer.data.photos) m.merge("aside-photo:" + x.id, x.updatedAt, ::maxOf)
             }.also { theirs = it }
             p.gaveAway(k, now[k] ?: continue)
         }
+        p.gaveAwayParts(peer.data)
     }
 
     /** The trace, in an order that is the same every time: by round, then phone, then what that phone did. */
@@ -1337,7 +1357,37 @@ internal fun AppData.records(): Sequence<Pair<String, Rec>> = sequence {
     for (r in lines) yield("line:" + r.id to r)
     for (r in refused) yield("refused:" + r.id to r)
     for (r in taskVersions + costVersions) yield(versionKey(r) to r)
+    for (r in aside.people) yield("aside-person:" + r.id to r)
+    for (r in aside.receipts) yield("aside-photo:" + r.id to r)
+    for ((k, r) in aside.parts()) yield("aside-$k" to r)
 }
+
+/** One version of one part of a record: which record, which part, and the stamp it was set with. */
+internal data class PartKey(val record: String, val part: String, val stamp: Stamp) {
+    override fun toString() = "$record#$part@${stamp.at}/${stamp.by}"
+}
+
+/** The parts of a record that are kept when they do not stand ([Aside]), and that somebody set. */
+internal fun keptParts(r: Rec): List<PartKey> {
+    val (key, parts) = when (r) {
+        is Item -> "item:" to listOf("decision" to r.decisionBy, "room" to r.roomBy, "outcome" to r.outcomeBy, "handover" to r.handoverBy, "handed" to r.handedOverBy)
+        is Hidden -> "hidden:" to listOf("details" to r.detailsBy, "price" to r.priceBy, "sale" to r.saleBy)
+        is Collect -> "collect:" to listOf("collect" to r.by)
+        is Expense -> "expense:" to listOf("paid" to r.paidBy)
+        is Task -> "task:" to listOf("done" to r.doneBy)
+        // Any other state follows from other changes. An answer to a request to delete something is not kept, as the deletion is not.
+        is Proposal -> "proposal:" to if (r.deletes || r.state !in setOf(ProposalState.APPROVED, ProposalState.DECLINED)) emptyList() else listOf("state" to r.decided)
+        else -> return emptyList()
+    }
+    return parts.filter { it.second.by.isNotEmpty() }.map { (part, stamp) -> PartKey(key + r.id, part, stamp) }
+}
+
+/** The parts that are set aside, each with the record that holds nothing else. */
+internal fun Aside.parts(): Sequence<Pair<PartKey, Rec>> = (items + hidden + collect + proposals + paid + done).asSequence().flatMap { r -> keptParts(r).map { it to r } }
+
+/** Every version of such a part in this data: those that stand, and those set aside. */
+internal fun AppData.partVersions(): Sequence<Pair<PartKey, Rec>> =
+    (items + hidden + collect + proposals + expenses + tasks).asSequence().flatMap { r -> keptParts(r).map { it to r } } + aside.parts()
 
 /** The stamp over what a task or a cost says: each version of one has its own. */
 internal fun said(r: Any): Stamp = if (r is Task) r.planBy else (r as Expense).costBy

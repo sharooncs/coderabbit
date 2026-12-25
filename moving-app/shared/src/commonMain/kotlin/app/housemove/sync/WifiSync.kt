@@ -17,6 +17,7 @@ import app.housemove.data.admission
 import app.housemove.data.isRetired
 import app.housemove.data.isSafeFileName
 import app.housemove.data.phoneEntry
+import app.housemove.data.photosWithFiles
 import app.housemove.data.refusal
 import app.housemove.data.roleOfPeer
 import app.housemove.data.sentTo
@@ -1401,7 +1402,7 @@ object WifiSync {
      * full photo comes from a phone that has it and takes its place.
      */
     private fun haveFiles(store: Store, peerRole: Role): List<String> =
-        store.data.value.livePhotos
+        store.data.value.photosWithFiles
             .filter { peerRole != Role.HELPER || it.kind !in HIDDEN_FROM_HELPERS }
             .map { it.file }.filter { File(store.photoDir, it).isFile && !store.isSmallCopy(it) }
 
@@ -1446,7 +1447,7 @@ object WifiSync {
             if (size < 0 || size > MAX_PHOTO) throw IOException("Bad photo size")
             // Only files of photos this phone has on record are kept. The record came with the data just merged; a file
             // for a photo that was deleted meanwhile, or that this phone's person is not sent, is read and dropped.
-            val safe = isSafeFileName(name) && store.data.value.photos.any { !it.deleted && it.file == name }
+            val safe = isSafeFileName(name) && store.data.value.photosWithFiles.any { it.file == name }
             val target = if (safe) File(store.photoDir, name) else null
             val tmp = if (safe) File(store.photoDir, "$name.part") else null
             val sink = tmp?.outputStream()

@@ -8,7 +8,7 @@ package app.housemove.data
  * the refused changes kept for Organisers, and the amounts to collect at hand-overs other than their own.
  * Whole records are left out, never single fields, so a Helper's copy of an item can never blank any of these
  * on another phone, and leaving a record out is not a deletion. The activity log, which Helpers are sent,
- * names no amounts.
+ * names no amounts. What does not count on the news a phone has is no less hidden for that ([Aside.forHelpers]).
  *
  * A Decider's suggestion keeps the price it suggests, and Helpers are sent suggestions: a Helper's phone needs
  * the approved ones to accept what a Decider carries out, and a suggestion has to reach an Organiser by way of
@@ -57,6 +57,7 @@ fun AppData.withoutHiddenFor(me: String): AppData = copy(
     hidden = emptyList(),
     refused = emptyList(),
     collect = collect.filter { it.to == me && item(it.id)?.handoverTo == me },
+    aside = aside.forHelpers(),
 )
 
 /**
@@ -82,12 +83,13 @@ internal fun AppData.keepingUnsent(held: AppData, sent: AppData, me: String): Ap
         hidden = back(hidden, held.hidden, sent.hidden, { true }),
         refused = back(refused, held.refused, sent.refused, { true }),
         collect = back(collect, held.collect, sent.collect, { true }),
+        aside = held.aside.keepingUnsent(sent.aside, me),
     )
 }
 
 /** Does this phone hold anything a Helper is not sent? */
 fun AppData.holdsHidden(me: String): Boolean =
-    expenses.isNotEmpty() || costVersions.isNotEmpty() || hidden.isNotEmpty() || refused.isNotEmpty() || photos.any { it.kind in HIDDEN_FROM_HELPERS } ||
+    expenses.isNotEmpty() || costVersions.isNotEmpty() || aside.holdsHidden() || hidden.isNotEmpty() || refused.isNotEmpty() || photos.any { it.kind in HIDDEN_FROM_HELPERS } ||
         proposals.any { it.kind == ProposalKind.COST } || collect.any { it.to != me || item(it.id)?.handoverTo != me }
 
 /** Why this phone may not make a backup, in words for the screen, or null when it may. Helpers cannot make backups. */

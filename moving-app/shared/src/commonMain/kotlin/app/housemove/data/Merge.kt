@@ -99,6 +99,9 @@ private class Guarded<T : Rec>(
     val roles: Roles, val stamp: (T) -> Stamp, val sum: (T) -> String, val allowed: (T, Stamp) -> Boolean,
     val refusals: Refusals? = null, val what: String = "", val tried: (T) -> String = { "change {}" },
 ) {
+    constructor(roles: Roles, part: Protected<T>, allowed: (T, Stamp) -> Boolean, refusals: Refusals, what: String, tried: (T) -> String) :
+        this(roles, part.stamp, part.sum, allowed, refusals, what, tried)
+
     fun good(r: T?): Boolean {
         if (r == null) return false
         val s = stamp(r)
@@ -208,11 +211,14 @@ private val CLASS = mapOf(
  * had already lost the right to), and the suggestion then stands again, worked
  * out afresh at every merge. Its state is taken from the copy an Organiser set;
  * an approval or decline beats a state that merely followed from other changes,
- * and a state nobody had the right to set falls back to waiting.
+ * and a state nobody had the right to set falls back to waiting. An approval or
+ * decline that does not count for now is set aside ([Aside.proposals]), except of
+ * a request to delete something: the deletion that came with it is undone
+ * ([keepDeletionsToTheRule]), so the request has to be there to answer again.
  */
-private fun mergeProposals(a: List<Proposal>, b: List<Proposal>, roles: Roles, refusals: Refusals): List<Proposal> {
-    fun good(p: Proposal?): Boolean {
-        if (p == null || p.decided.sum != p.stateSum()) return false // the state or what was proposed changed without a stamp
+private fun mergeProposals(a: AppData, b: AppData, roles: Roles, possible: PossibleRoles, refusals: Refusals): Pair<List<Proposal>, List<Proposal>> {
+    fun good(p: Proposal): Boolean {
+        if (p.decided.sum != p.stateSum()) return false // the state or what was proposed changed without a stamp
         // An approval or refusal in nobody's name only counts from a time when there was no Organiser to give it.
         if (p.decided.by.isEmpty()) return CLASS.getValue(p.state) < 2 || roles.nobodyToAsk(p.decided.at)
         return roles.organiserAt(p.decided.by, p.decided.at).also {
@@ -221,7 +227,20 @@ private fun mergeProposals(a: List<Proposal>, b: List<Proposal>, roles: Roles, r
     }
     /** Withdrawn by the person who made it, with the stamp to show it. */
     fun withdrawnRightly(p: Proposal?): Boolean = p != null && p.deleted && p.withdrawn.by.isNotEmpty() && p.withdrawn.by == p.by && p.withdrawn.sum == p.withdrawnSum()
-    return mergeEach(a, b) { x, y, newer ->
+    fun better(x: Proposal, y: Proposal, newer: Proposal): Proposal {
+        val cx = CLASS.getValue(x.state)
+        val cy = CLASS.getValue(y.state)
+        return when {
+            cx != cy -> if (cx > cy) x else y
+            x.decided.at != y.decided.at -> if (x.decided.at > y.decided.at) x else y
+            x.decided == y.decided -> if (y === newer) y else x
+            x.decided.by != y.decided.by -> if (x.decided.by > y.decided.by) x else y
+            else -> if (x.decided.sum >= y.decided.sum) x else y
+        }
+    }
+    val kept = (a.aside.proposals + b.aside.proposals).groupBy { it.id }
+    val rest = ArrayList<Proposal>()
+    val merged = mergeEach(a.proposals, b.proposals) { x, y, newer ->
         val role = roles.at(newer.by, newer.createdAt)
         val rightful = role != null && (role != Role.HELPER || newer.kind == ProposalKind.QUESTION)
         if (!rightful) {
@@ -234,23 +253,14 @@ private fun mergeProposals(a: List<Proposal>, b: List<Proposal>, roles: Roles, r
             // About the thing it names, so the Organisers see which; a cost is never named.
             refusals.add("suggestion", if (newer.kind == ProposalKind.COST) "" else newer.targetId, Stamp(newer.by, newer.createdAt), tried)
         }
-        val gx = good(x)
-        val gy = good(y)
-        val from = when {
-            gx && gy -> {
-                val cx = CLASS.getValue(x!!.state)
-                val cy = CLASS.getValue(y!!.state)
-                when {
-                    cx != cy -> if (cx > cy) x else y
-                    x.decided.at != y.decided.at -> if (x.decided.at > y.decided.at) x else y
-                    x.decided == y.decided -> newer
-                    x.decided.by != y.decided.by -> if (x.decided.by > y.decided.by) x else y
-                    else -> if (x.decided.sum >= y.decided.sum) x else y
-                }
-            }
-            gx -> x!!
-            gy -> y!!
-            else -> newer.copy(state = ProposalState.WAITING, reason = "").let { it.copy(decided = Stamp(sum = it.stateSum())) }
+        // What is suggested never changes, so a state that was set aside is one of this suggestion as it is now.
+        val copies = listOfNotNull(x, y) + kept[newer.id].orEmpty().map { newer.copy(state = it.state, reason = it.reason, decided = it.decided) }
+        var stands: Proposal? = null
+        for (p in copies) if (good(p)) stands = stands?.let { better(it, p, newer) } ?: p
+        val from = stands ?: newer.copy(state = ProposalState.WAITING, reason = "").let { it.copy(decided = Stamp(sum = it.stateSum())) }
+        for (p in copies) {
+            if (p.decided == from.decided || !p.answeredBySomeone() || p.decided.sum != p.stateSum()) continue
+            if (if (good(p)) possible.severalOrganisers else possible.organiser(p.decided.by, p.decided.at)) rest += STATE.alone(p)
         }
         // A suggestion is only ever deleted by its author withdrawing it while it waited, or here, while its author
         // could not make it as far as this merge knows. An approval or a decline made meanwhile on another phone stands
@@ -261,7 +271,14 @@ private fun mergeProposals(a: List<Proposal>, b: List<Proposal>, roles: Roles, r
         if (from.updatedAt == newer.updatedAt && from.deleted == gone && from.withdrawn == withdrawn) from
         else from.copy(updatedAt = newer.updatedAt, deleted = gone, withdrawn = withdrawn)
     }
+    return merged to STATE.tidy(rest)
 }
+
+/**
+ * Did someone approve or decline this suggestion, so that how is worth keeping when it does not stand? Any other state follows
+ * from other changes and is worked out from them again. Not of a request to delete something (see [mergeProposals]).
+ */
+private fun Proposal.answeredBySomeone(): Boolean = CLASS.getValue(state) == 2 && decided.by.isNotEmpty() && !deletes
 
 /** Two phones' copies of the same records: each keeps every hand either copy knows of. */
 private inline fun <T : Rec> keepHands(a: List<T>, b: List<T>, merged: List<T>, hands: (T) -> List<String>, with: (T, List<String>) -> T): List<T> {
@@ -312,24 +329,24 @@ private fun keepDeletionsToTheRule(d: AppData, roles: Roles, refusals: Refusals?
     }
 }
 
-private fun mergeItems(a: List<Item>, b: List<Item>, roles: Roles, approvals: Approvals, rooms: List<Room>, refusals: Refusals): List<Item> {
+private fun mergeItems(a: AppData, b: AppData, rights: Rights, rooms: List<Room>, refusals: Refusals): Pair<List<Item>, List<Item>> {
+    val roles = rights.roles
+    val kept = a.aside.items + b.aside.items
     val organiser = { _: Item, s: Stamp -> roles.organiserAt(s.by, s.at) }
-    val decision = Guarded<Item>(roles, { it.decisionBy }, { it.decisionSum() }, organiser, refusals, "decision") { decideVerb(it.disposition) }
-    val room = Guarded<Item>(roles, { it.roomBy }, { it.roomSum() }, organiser, refusals, "room") { "choose the room {} goes to" }
+    val couldDecide = { _: Item, s: Stamp -> rights.possible.organiser(s.by, s.at) }
+    val decision = Versions(DECISION, Guarded(roles, DECISION, organiser, refusals, "decision") { decideVerb(it.disposition) }, kept, rights, couldDecide)
+    val room = Versions(ROOM, Guarded(roles, ROOM, organiser, refusals, "room") { "choose the room {} goes to" }, kept, rights, couldDecide)
     var decided = Stamp()
     var disposition = Disposition.UNDECIDED
-    fun carriedOut(item: Item, s: Stamp) = when (roles.at(s.by, s.at)) {
-        Role.ORGANISER -> true
-        Role.DECIDER -> approvals.coveredThen(ProposalKind.ITEM_DECISION, item.id, s, decided)
-        else -> false
-    }
-    val outcome = Guarded<Item>(roles, { it.outcomeBy }, { it.outcomeSum() }, ::carriedOut, refusals, "outcome") { outcomeVerb(it) }
-    val handover = Guarded<Item>(roles, { it.handoverBy }, { it.handoverSum() }, ::carriedOut, refusals, "handover") { "arrange the hand-over of {}" }
-    val handed = Guarded<Item>(roles, { it.handedOverBy }, { it.handedOverSum() }, { _, s ->
+    val carriedOut = { item: Item, s: Stamp -> rights.carriedOut(ProposalKind.ITEM_DECISION, item.id, s, decided) }
+    val couldCarryOut = { item: Item, s: Stamp -> rights.couldCarryOut(ProposalKind.ITEM_DECISION, item.id, s) }
+    val outcome = Versions(OUTCOME, Guarded(roles, OUTCOME, carriedOut, refusals, "outcome") { outcomeVerb(it) }, kept, rights, couldCarryOut)
+    val handover = Versions(HANDOVER, Guarded(roles, HANDOVER, carriedOut, refusals, "handover") { "arrange the hand-over of {}" }, kept, rights, couldCarryOut)
+    val handed = Versions(HANDED, Guarded(roles, HANDED, { _, s ->
         roles.organiserAt(s.by, s.at) || (roles.memberAt(s.by, s.at) && (disposition == Disposition.SELL || disposition == Disposition.DONATE))
-    }, refusals, "handed") { if (it.handedOver) "mark {} handed over" else "mark {} not handed over" }
+    }, refusals, "handed") { if (it.handedOver) "mark {} handed over" else "mark {} not handed over" }, kept, rights) { _, s -> rights.possible.member(s.by, s.at) }
     val where = Guarded<Item>(roles, { it.whereBy }, { it.whereSum() }, { _, s -> roles.memberAt(s.by, s.at) }, refusals, "where") { "move {}" }
-    return mergeEach(a, b) { x, y, newer ->
+    val items = mergeEach(a.items, b.items) { x, y, newer ->
         var r = newer
         val d = decision.pick(x, y, newer)
         if (d == null) r = r.copy(disposition = Disposition.UNDECIDED, deadlineDay = null).let { it.copy(decisionBy = Stamp(sum = it.decisionSum())) }
@@ -353,6 +370,7 @@ private fun mergeItems(a: List<Item>, b: List<Item>, roles: Roles, approvals: Ap
         if (w != null && w !== newer) r = r.copy(stage = w.stage, tripId = w.tripId, whereBy = w.whereBy)
         r
     }
+    return items to listOf(decision, room, outcome, handover, handed).flatMap { it.others() }
 }
 
 /** Containers: where each is has its own stamp, as for items; the rest is the newer copy's. */
@@ -368,20 +386,20 @@ private fun mergeBoxes(a: List<Box>, b: List<Box>, roles: Roles, refusals: Refus
  * What Helpers are not sent. Never a Helper's to write: details are an Organiser's or a Decider's, the asking
  * price goes with the decision (an Organiser's), and what it sold for with carrying the sale out.
  */
-private fun mergeHidden(a: List<Hidden>, b: List<Hidden>, roles: Roles, approvals: Approvals, items: Map<String, Item>, refusals: Refusals): List<Hidden> {
-    val details = Guarded<Hidden>(roles, { it.detailsBy }, { it.detailsSum() }, { _, s ->
+private fun mergeHidden(a: AppData, b: AppData, rights: Rights, items: Map<String, Item>, refusals: Refusals): Pair<List<Hidden>, List<Hidden>> {
+    val roles = rights.roles
+    val kept = a.aside.hidden + b.aside.hidden
+    val details = Versions(DETAILS, Guarded(roles, DETAILS, { _, s ->
         roles.at(s.by, s.at).let { it == Role.ORGANISER || it == Role.DECIDER }
-    }, refusals, "details") { "change the make, model, serial number or value of {}" }
-    val price = Guarded<Hidden>(roles, { it.priceBy }, { it.priceSum() }, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "price") { "set the asking price of {}" }
+    }, refusals, "details") { "change the make, model, serial number or value of {}" }, kept, rights) { _, s -> rights.possible.decider(s.by, s.at) }
+    val price = Versions(PRICE, Guarded(roles, PRICE, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "price") { "set the asking price of {}" }, kept, rights) { _, s ->
+        rights.possible.organiser(s.by, s.at)
+    }
     var decided = Stamp()
-    val sale = Guarded<Hidden>(roles, { it.saleBy }, { it.saleSum() }, { h, s ->
-        when (roles.at(s.by, s.at)) {
-            Role.ORGANISER -> true
-            Role.DECIDER -> approvals.coveredThen(ProposalKind.ITEM_DECISION, h.id, s, decided)
-            else -> false
-        }
-    }, refusals, "sale") { "record what {} sold for" }
-    return mergeEach(a, b) { x, y, newer ->
+    val sale = Versions(SALE, Guarded(roles, SALE, { h, s -> rights.carriedOut(ProposalKind.ITEM_DECISION, h.id, s, decided) }, refusals, "sale") { "record what {} sold for" }, kept, rights) { h, s ->
+        rights.couldCarryOut(ProposalKind.ITEM_DECISION, h.id, s)
+    }
+    val hidden = mergeEach(a.hidden, b.hidden) { x, y, newer ->
         var r = newer
         val d = details.pick(x, y, newer)
         if (d == null) r = r.copy(value = null, make = "", model = "", serial = "", boughtDay = null, warrantyDay = null).let { it.copy(detailsBy = Stamp(sum = it.detailsSum())) }
@@ -395,19 +413,17 @@ private fun mergeHidden(a: List<Hidden>, b: List<Hidden>, roles: Roles, approval
         else if (s !== newer) r = r.copy(soldFor = s.soldFor, saleBy = s.saleBy)
         r
     }
+    return hidden to listOf(details, price, sale).flatMap { it.others() }
 }
 
 /** Amounts to collect at a hand-over: whoever may arrange the hand-over (as for carrying the sale out). */
-private fun mergeCollect(a: List<Collect>, b: List<Collect>, roles: Roles, approvals: Approvals, items: Map<String, Item>, refusals: Refusals): List<Collect> {
+private fun mergeCollect(a: AppData, b: AppData, rights: Rights, items: Map<String, Item>, refusals: Refusals): Pair<List<Collect>, List<Collect>> {
     var decided = Stamp()
-    val by = Guarded<Collect>(roles, { it.by }, { it.collectSum() }, { c, s ->
-        when (roles.at(s.by, s.at)) {
-            Role.ORGANISER -> true
-            Role.DECIDER -> approvals.coveredThen(ProposalKind.ITEM_DECISION, c.id, s, decided)
-            else -> false
-        }
-    }, refusals, "collect") { "arrange the hand-over of {}" }
-    return mergeEach(a, b) { x, y, newer ->
+    val by = Versions(
+        COLLECT, Guarded(rights.roles, COLLECT, { c, s -> rights.carriedOut(ProposalKind.ITEM_DECISION, c.id, s, decided) }, refusals, "collect") { "arrange the hand-over of {}" },
+        a.aside.collect + b.aside.collect, rights,
+    ) { c, s -> rights.couldCarryOut(ProposalKind.ITEM_DECISION, c.id, s) }
+    val collect = mergeEach(a.collect, b.collect) { x, y, newer ->
         decided = items[newer.id]?.decisionBy ?: Stamp()
         val c = by.pick(x, y, newer)
         when {
@@ -416,6 +432,7 @@ private fun mergeCollect(a: List<Collect>, b: List<Collect>, roles: Roles, appro
             else -> newer
         }
     }
+    return collect to by.others()
 }
 
 /**
@@ -451,163 +468,254 @@ private fun mergeLines(a: List<ContentsLine>, b: List<ContentsLine>): List<Conte
     return merged.filter { it.batch == 0L || it.batch == newest[it.boxId] }
 }
 
-// ---- tasks and costs: the version that stands, and the others ---------------------------------
+// ---- the version that stands, and the others ---------------------------------
 
-/** How many versions of one task or cost are kept beside the one that stands. Far more than anyone makes of one, so none that matters is let go. */
+/** How many versions of one part of a record are kept beside the one that stands. Far more than anyone makes of one, so none that matters is let go. */
 internal const val VERSIONS_KEPT = 20
 
 /**
- * A task or a cost is nothing but its protected parts: what it says ([said]: a task's plan, a cost's cost), and whether it
- * is done or paid ([settled]). A version of it is what it said under one stamp. This is what keeping versions needs to know
- * of either kind: the two stamps, the check value over what it says, and how to set the time it was changed.
+ * One protected part of a record, as versions of it are kept: where its stamp is, the check value over its values, and how to
+ * make a record that holds nothing [alone] but this part, with the time of its stamp and not of the merges it has been through.
+ * [unset] is a record on which nobody has set it. A version is what the part was under one stamp.
  */
-private class Versions<T : Rec>(val said: (T) -> Stamp, val sum: (T) -> String, val settled: (T) -> Stamp, val changedAt: (T, Long) -> T) {
-    /** Does the check value over what it says hold? One that does not never comes to stand, whatever news arrives. */
-    fun holds(v: T): Boolean = said(v).let { it.sum.isNotEmpty() && it.sum == sum(v) }
+private class Protected<T : Rec>(val stamp: (T) -> Stamp, val sum: (T) -> String, unset: T, val alone: (T) -> T) {
+    private val nothing = sum(unset)
 
-    /** Of two copies of one version, the one that was ticked or paid later. The same whichever copy is whose. */
-    private fun later(x: T, y: T): T =
-        if (compareValuesBy(x, y, { settled(it).at }, { settled(it).by }, { settled(it).sum }, { it.toString() }) >= 0) x else y
+    /** Is there anything to keep: the check value holds (one that does not never comes to stand, whatever news arrives), and somebody set the part? */
+    fun says(v: T): Boolean = stamp(v).let { it.sum.isNotEmpty() && it.sum == sum(v) && (it.by.isNotEmpty() || it.sum != nothing) }
 
-    /**
-     * [all] as they are kept: each version once, the newest first, with the time of its own stamps and not of the merges it
-     * has been through. So the same versions are kept the same whatever order they come in.
-     */
+    /** [all] as they are kept: each version once, the newest first. So the same versions are kept the same whatever order they come in. */
     fun tidy(all: List<T>): List<T> {
-        val once = HashMap<Pair<String, Stamp>, T>()
-        for (v in all) (v.id to said(v)).let { k -> once[k] = once[k]?.let { later(it, v) } ?: v }
+        if (all.isEmpty()) return all
         var id = ""
         var n = 0
-        return once.values.sortedWith(
-            compareBy<T> { it.id }.thenByDescending { said(it).at }.thenByDescending { said(it).by }.thenByDescending { said(it).sum },
+        return all.distinctBy { it.id to stamp(it) }.sortedWith(
+            compareBy<T> { it.id }.thenByDescending { stamp(it).at }.thenByDescending { stamp(it).by }.thenByDescending { stamp(it).sum },
         ).filter { v ->
             if (v.id != id) n = 0
             id = v.id
             n++ < VERSIONS_KEPT
-        }.mapChanged { v -> maxOf(said(v).at, settled(v).at).let { at -> if (at == v.updatedAt) v else changedAt(v, at) } }
+        }
     }
 
-    /** The records of [was] that say something else in [now], as they were. */
-    fun replaced(was: List<T>, now: List<T>): List<T> {
-        if (was === now) return emptyList()
-        val next = now.associateBy { it.id }
-        return was.filter { v -> holds(v) && next[v.id].let { it != null && said(it) != said(v) } }
+    /** What this part was on the records of [was] that have it otherwise in [now]. */
+    fun replaced(was: Map<String, T>, now: List<T>): List<T> = now.mapNotNull { r ->
+        was[r.id]?.takeIf { it !== r && stamp(it) != stamp(r) && says(it) }?.let(alone)
     }
 }
 
-private val TASKS = Versions<Task>({ it.planBy }, { it.planSum() }, { it.doneBy }) { t, at -> t.copy(updatedAt = at) }
-private val COSTS = Versions<Expense>({ it.costBy }, { it.costSum() }, { it.paidBy }) { e, at -> e.copy(updatedAt = at) }
+// A task and a cost are nothing but their protected parts: what it says, and whether it is done or paid.
+private val PLAN = Protected<Task>({ it.planBy }, { it.planSum() }, Task("", "")) { it.copy(done = false, doneBy = Stamp(), updatedAt = it.planBy.at) }
+private val DONE = Protected<Task>({ it.doneBy }, { it.doneSum() }, Task("", "")) { Task(it.id, "", done = it.done, doneBy = it.doneBy, updatedAt = it.doneBy.at) }
+private val COST = Protected<Expense>({ it.costBy }, { it.costSum() }, Expense("")) { it.copy(planned = false, paidBy = Stamp(), updatedAt = it.costBy.at) }
+private val PAID = Protected<Expense>({ it.paidBy }, { it.paidSum() }, Expense("", planned = true)) { Expense(it.id, planned = it.planned, paidBy = it.paidBy, updatedAt = it.paidBy.at) }
 
-/**
- * Everyone who was ever made an Organiser as these copies of the people have it, rightly or not, and when that first was. Only
- * what one of them set from then on can turn out to count after all, and only another of them can have taken that right away.
- */
-private fun everOrganisers(vararg people: List<Person>): Map<String, Long> {
-    val out = HashMap<String, Long>()
-    for (list in people) for (p in list) for (g in p.grants) if (g.role == Role.ORGANISER && !g.removed) out[p.id] = minOf(g.at, out[p.id] ?: g.at)
-    return out
+private val DECISION = Protected<Item>({ it.decisionBy }, { it.decisionSum() }, Item("")) {
+    Item(it.id, disposition = it.disposition, deadlineDay = it.deadlineDay, decisionBy = it.decisionBy, updatedAt = it.decisionBy.at)
+}
+private val ROOM = Protected<Item>({ it.roomBy }, { it.roomSum() }, Item("")) { Item(it.id, destRoomId = it.destRoomId, roomBy = it.roomBy, updatedAt = it.roomBy.at) }
+private val OUTCOME = Protected<Item>({ it.outcomeBy }, { it.outcomeSum() }, Item("")) { Item(it.id, listed = it.listed, gone = it.gone, outcomeBy = it.outcomeBy, updatedAt = it.outcomeBy.at) }
+private val HANDOVER = Protected<Item>({ it.handoverBy }, { it.handoverSum() }, Item("")) { Item(it.id, handoverTo = it.handoverTo, paid = it.paid, handoverBy = it.handoverBy, updatedAt = it.handoverBy.at) }
+private val HANDED = Protected<Item>({ it.handedOverBy }, { it.handedOverSum() }, Item("")) { Item(it.id, handedOver = it.handedOver, handedOverBy = it.handedOverBy, updatedAt = it.handedOverBy.at) }
+private val ITEM_PARTS = listOf(DECISION, ROOM, OUTCOME, HANDOVER, HANDED)
+
+private val DETAILS = Protected<Hidden>({ it.detailsBy }, { it.detailsSum() }, Hidden("")) {
+    it.copy(price = null, priceBy = Stamp(), soldFor = null, saleBy = Stamp(), updatedAt = it.detailsBy.at, deleted = false)
+}
+private val PRICE = Protected<Hidden>({ it.priceBy }, { it.priceSum() }, Hidden("")) { Hidden(it.id, price = it.price, priceBy = it.priceBy, updatedAt = it.priceBy.at) }
+private val SALE = Protected<Hidden>({ it.saleBy }, { it.saleSum() }, Hidden("")) { Hidden(it.id, soldFor = it.soldFor, saleBy = it.saleBy, updatedAt = it.saleBy.at) }
+private val HIDDEN_PARTS = listOf(DETAILS, PRICE, SALE)
+
+private val COLLECT = Protected<Collect>({ it.by }, { it.collectSum() }, Collect("")) { it.copy(updatedAt = it.by.at, deleted = false) }
+
+/** How a suggestion was approved or declined. It is kept with the whole suggestion, which its check value is over. */
+private val STATE = Protected<Proposal>({ it.decided }, { it.stateSum() }, Proposal("")) { it.copy(withdrawn = Stamp(), updatedAt = it.decided.at, deleted = false) }
+
+/** Who had the right to what at a merge, on the news it has, and who could turn out to have had it once more arrives. */
+private class Rights(val roles: Roles, val possible: PossibleRoles, proposals: List<Proposal>) {
+    private val approvals = Approvals(proposals)
+
+    /** Who has suggested what, whatever became of it. */
+    private val suggested = proposals.mapTo(HashSet()) { Triple(it.kind, it.targetId, it.by) }
+
+    /** Carrying out what was decided ([standing]) on a thing or a cost: an Organiser may, and a Decider with an approved suggestion of theirs for it. */
+    fun carriedOut(kind: ProposalKind, targetId: String, s: Stamp, standing: Stamp): Boolean = when (roles.at(s.by, s.at)) {
+        Role.ORGANISER -> true
+        Role.DECIDER -> approvals.coveredThen(kind, targetId, s, standing)
+        else -> false
+    }
+
+    fun couldCarryOut(kind: ProposalKind, targetId: String, s: Stamp): Boolean =
+        possible.organiser(s.by, s.at) || (possible.decider(s.by, s.at) && Triple(kind, targetId, s.by) in suggested)
 }
 
-/** [now], after a change made on this phone to [was]: what a task or a cost said before is kept with its other versions, as a merge keeps it. */
-internal fun keepVersions(was: AppData, now: AppData): AppData {
-    if ((now.tasks === was.tasks && now.expenses === was.expenses) || everOrganisers(now.people).size < 2) return now
-    val tasks = TASKS.replaced(was.tasks, now.tasks)
-    val costs = COSTS.replaced(was.expenses, now.expenses)
-    if (tasks.isEmpty() && costs.isEmpty()) return now
-    return now.copy(
-        taskVersions = if (tasks.isEmpty()) now.taskVersions else TASKS.tidy(now.taskVersions + tasks),
-        costVersions = if (costs.isEmpty()) now.costVersions else COSTS.tidy(now.costVersions + costs),
-    )
-}
-
 /**
- * Tasks or costs. Of every version of one that either phone holds, the newest made by someone who had the right to stands;
- * one that nobody with the right to ever made is not among them at all. [part] judges what each version says, and [settle]
- * finishes the one that stands: whether it is done or paid, by the newest of all the copies whose author could say so of it.
+ * One part at a merge, with the versions of it both phones have [kept] so far. Of every version either phone holds, the newest
+ * made by someone who had the right to stands ([pick]); [guard] judges each.
  *
  * Who had the right goes by the news of roles this merge has, and more may be on its way: that whoever took someone's right
  * away had already lost their own, that someone was let back in, or that the author of the version that stands had been
- * removed. So no version is lost to it: those that do not stand are kept beside the ones that do ([others]: both phones'
- * versions kept so far), and which one stands is worked out afresh at every merge. What is kept hangs only on which versions
- * the two phones hold, never on the order the news came in, so all phones end up with the same.
+ * removed. So no version is lost to it: those that do not stand are kept beside the ones that do ([others]), and which one
+ * stands is worked out afresh at every merge. What is kept hangs only on which versions the two phones hold, never on the
+ * order the news came in, so all phones end up with the same.
  *
- * A version is let go only when no news can make it stand: its check value does not hold, or nobody had ever made its author an
- * Organiser by then ([organisers]; whoever passes on a version made by one passes on that they were made one). With a single
- * Organiser there is no such news at all, and nothing is kept.
+ * A version is let go only when no news can make it stand: its check value does not hold, or nobody could have given its author
+ * the right to it by then ([could]). One that had the right but gave way to a later one stands again only if that turns out not
+ * to count, which takes another Organiser; with a single one there is no such news, and it is not kept.
  */
-private fun <T : Rec> mergeVersions(
-    kind: Versions<T>, a: List<T>, b: List<T>, others: List<T>, organisers: Map<String, Long>, part: Guarded<T>,
-    settle: (v: T, copies: List<T>, newer: T?, at: Long) -> T,
-): Pair<List<T>, List<T>> {
-    val kept = others.filter(kind::holds).groupBy { it.id }
-    val seen = HashSet<String>()
-    val rest = ArrayList<T>()
-    fun mayYetStand(s: Stamp) = organisers[s.by].let { it != null && it <= s.at }
-    fun one(x: T?, y: T?, newer: T?, more: List<T>): T? {
-        val came = listOfNotNull(x, y)
-        val all = came + more
-        val v = part.newest(all, newer)
-        val stands = v?.let(kind.said)
-        for (o in came) if (kind.said(o) != stands && kind.holds(o) && (mayYetStand(kind.said(o)) || part.good(o))) rest += o
-        for (o in more) if (kind.said(o) != stands) rest += o
-        return v?.let { settle(it, all, newer, all.maxOf { c -> c.updatedAt }) }
+private class Versions<T : Rec>(private val part: Protected<T>, private val guard: Guarded<T>, kept: List<T>, private val rights: Rights, private val could: (T, Stamp) -> Boolean) {
+    private val kept: Map<String, List<T>> = if (kept.isEmpty()) emptyMap() else kept.filter(part::says).groupBy { it.id }
+    private val met = HashSet<String>()
+    private val rest = ArrayList<T>()
+
+    /** The records there are versions of, and when the newest of them was made. */
+    val ids: Set<String> get() = kept.keys
+    fun newestAt(id: String): Long = kept[id]?.maxOf { it.updatedAt } ?: 0
+
+    /** The version that stands: of the copies that came in ([x] and [y]), or one that was kept. Null when nobody with the right to ever set this part. */
+    fun pick(x: T?, y: T?, newer: T?, id: String = newer!!.id): T? {
+        val all = all(id, x, y)
+        val v = guard.newest(all, newer)
+        val stands = v?.let(part.stamp)
+        for (o in all) if (part.stamp(o) != stands && part.says(o) && (if (guard.good(o)) rights.possible.severalOrganisers else could(o, part.stamp(o)))) rest += part.alone(o)
+        return v
     }
-    val standing = mergeEach(a, b) { x, y, newer ->
-        seen += newer.id
-        one(x, y, newer, kept[newer.id].orEmpty())
+
+    /** Keep every version of this part of a record that does not itself stand. */
+    fun leave(x: T?, y: T?, id: String) {
+        for (o in all(id, x, y)) if (part.says(o) && could(o, part.stamp(o))) rest += part.alone(o)
     }
-    val back = kept.mapNotNull { (id, more) -> if (id in seen) null else one(null, null, null, more) }
-    return (if (back.isEmpty()) standing else standing + back) to (if (organisers.size < 2) emptyList() else kind.tidy(rest))
+
+    private fun all(id: String, x: T?, y: T?): List<T> {
+        met += id
+        return listOfNotNull(x, y) + kept[id].orEmpty()
+    }
+
+    /** What is kept from this merge on. */
+    fun others(): List<T> {
+        for ((id, versions) in kept) if (id !in met) rest += versions
+        return part.tidy(rest)
+    }
 }
 
-/** Costs, each as its newest version by someone who may create and change costs has it ([mergeVersions]), and their other versions. */
-private fun mergeExpenses(a: AppData, b: AppData, organisers: Map<String, Long>, roles: Roles, approvals: Approvals, refusals: Refusals): Pair<List<Expense>, List<Expense>> {
-    val cost = Guarded<Expense>(roles, { it.costBy }, { it.costSum() }, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "cost") { "change a cost" }
+/**
+ * [now], after a change made on this phone to [was]: what each part that changed was before is kept with its other versions, as
+ * a merge keeps it.
+ */
+internal fun keepVersions(was: AppData, now: AppData): AppData {
+    if (now.tasks === was.tasks && now.expenses === was.expenses && now.items === was.items && now.hidden === was.hidden &&
+        now.collect === was.collect && now.proposals === was.proposals
+    ) return now
+    if (!PossibleRoles(now.everyone, Roles(now.everyone).founder).severalOrganisers) return now
+    /** [kept] with what [parts] were before, each part's versions together, as [Versions.others] leaves them. */
+    fun <T : Rec> List<T>.with(before: List<T>, after: List<T>, parts: List<Protected<T>>, worth: (T) -> Boolean = { true }): List<T> {
+        if (before === after) return this
+        val old = before.filter(worth).associateBy { it.id }
+        val more = parts.map { it.replaced(old, after) }
+        return if (more.all { it.isEmpty() }) this else parts.withIndex().flatMap { (n, p) -> p.tidy(filter(p::says) + more[n]) }
+    }
+    val kept = now.aside
+    val aside = kept.copy(
+        items = kept.items.with(was.items, now.items, ITEM_PARTS),
+        hidden = kept.hidden.with(was.hidden, now.hidden, HIDDEN_PARTS),
+        collect = kept.collect.with(was.collect, now.collect, listOf(COLLECT)),
+        proposals = kept.proposals.with(was.proposals, now.proposals, listOf(STATE)) { it.answeredBySomeone() },
+        paid = kept.paid.with(was.expenses, now.expenses, listOf(PAID)),
+        done = kept.done.with(was.tasks, now.tasks, listOf(DONE)),
+    )
+    val tasks = now.taskVersions.with(was.tasks, now.tasks, listOf(PLAN))
+    val costs = now.costVersions.with(was.expenses, now.expenses, listOf(COST))
+    return if (aside == kept && tasks === now.taskVersions && costs === now.costVersions) now else now.copy(taskVersions = tasks, costVersions = costs, aside = aside)
+}
+
+/**
+ * Tasks or costs: each as its newest version by someone who had the right to make it has it ([said]). One that nobody with the
+ * right to ever made is not among them at all, and what is known of it is kept. [settle] finishes the one that stands: whether
+ * it is done or paid, by the newest of all the versions of that ([settled]) whose author could say so of it, or null when there
+ * is none. That is judged by what the version that stands says, which [about] is told first (null: none does). The first
+ * phones to keep versions of tasks and costs kept with each whether it was done or paid; that is read from there too.
+ */
+private fun <T : Rec> mergeVersions(
+    a: List<T>, b: List<T>, said: Versions<T>, settled: Versions<T>, about: (T?) -> Unit, settle: (v: T, by: T?, at: Long) -> T,
+): List<T> {
+    fun one(x: T?, y: T?, newer: T?, id: String): T? {
+        val v = said.pick(x, y, newer, id)
+        about(v)
+        if (v == null) return null.also { settled.leave(x, y, id) }
+        return settle(v, settled.pick(x, y, newer, id), maxOf(newer?.updatedAt ?: 0, said.newestAt(id), settled.newestAt(id)))
+    }
+    val seen = HashSet<String>()
+    val standing = mergeEach(a, b) { x, y, newer ->
+        seen += newer.id
+        one(x, y, newer, newer.id)
+    }
+    val back = said.ids.mapNotNull { id -> if (id in seen) null else one(null, null, null, id) }
+    return if (back.isEmpty()) standing else standing + back
+}
+
+/** The costs, their other versions ([AppData.costVersions]), and what else was said of whether each is paid ([Aside.paid]). */
+private fun mergeExpenses(a: AppData, b: AppData, rights: Rights, refusals: Refusals): Triple<List<Expense>, List<Expense>, List<Expense>> {
+    val roles = rights.roles
+    val cost = Versions(COST, Guarded(roles, COST, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "cost") { "change a cost" }, a.costVersions + b.costVersions, rights) { _, s ->
+        rights.possible.organiser(s.by, s.at)
+    }
     var costed = Stamp()
-    val paid = Guarded<Expense>(roles, { it.paidBy }, { it.paidSum() }, { e, s ->
-        when (roles.at(s.by, s.at)) {
-            Role.ORGANISER -> true
-            Role.DECIDER -> approvals.coveredThen(ProposalKind.COST, e.id, s, costed)
-            else -> false
-        }
-    }, refusals, "paid") { if (it.planned) "mark a cost not paid" else "mark a cost paid" }
-    return mergeVersions(COSTS, a.expenses, b.expenses, a.costVersions + b.costVersions, organisers, cost) { v, copies, newer, at ->
-        costed = v.costBy
-        val p = paid.newest(copies, newer)
+    val paid = Versions(PAID, Guarded(roles, PAID, { e, s -> rights.carriedOut(ProposalKind.COST, e.id, s, costed) }, refusals, "paid") {
+        if (it.planned) "mark a cost not paid" else "mark a cost paid"
+    }, a.aside.paid + b.aside.paid + a.costVersions + b.costVersions, rights) { e, s -> rights.couldCarryOut(ProposalKind.COST, e.id, s) }
+    val expenses = mergeVersions(a.expenses, b.expenses, cost, paid, { costed = it?.costBy ?: Stamp() }) { v, p, at ->
         if (p == null) v.copy(planned = true, updatedAt = at).let { it.copy(paidBy = Stamp(sum = it.paidSum())) }
         else v.copy(planned = p.planned, paidBy = p.paidBy, updatedAt = at)
     }
+    return Triple(expenses, cost.others(), paid.others())
 }
 
-/** Tasks, each as its newest version by someone who may create and change tasks has it ([mergeVersions]), and their other versions. */
-private fun mergeTasks(a: AppData, b: AppData, organisers: Map<String, Long>, roles: Roles, refusals: Refusals): Pair<List<Task>, List<Task>> {
-    val plan = Guarded<Task>(roles, { it.planBy }, { it.planSum() }, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "task") { "change the task {}" }
+/** The tasks, their other versions ([AppData.taskVersions]), and what else was said of whether each is done ([Aside.done]). */
+private fun mergeTasks(a: AppData, b: AppData, rights: Rights, refusals: Refusals): Triple<List<Task>, List<Task>, List<Task>> {
+    val roles = rights.roles
+    val plan = Versions(PLAN, Guarded(roles, PLAN, { _, s -> roles.organiserAt(s.by, s.at) }, refusals, "task") { "change the task {}" }, a.taskVersions + b.taskVersions, rights) { _, s ->
+        rights.possible.organiser(s.by, s.at)
+    }
     var assignee: String? = null
-    val done = Guarded<Task>(roles, { it.doneBy }, { it.doneSum() }, { _, s ->
+    // Whom the other versions of a task that are kept give it to: any of them can turn out to be the one that stands.
+    val given = HashSet<Pair<String, String?>>()
+    if (rights.possible.severalOrganisers) for (list in listOf(a.tasks, b.tasks, a.taskVersions, b.taskVersions)) for (t in list) {
+        if (PLAN.says(t) && (t.planBy.by.isEmpty() || rights.possible.organiser(t.planBy.by, t.planBy.at))) given += t.id to t.assignedTo
+    }
+    val done = Versions(DONE, Guarded(roles, DONE, { _, s ->
         roles.organiserAt(s.by, s.at) || (s.by == assignee && roles.memberAt(s.by, s.at))
-    }, refusals, "done") { if (it.done) "tick off the task {}" else "untick the task {}" }
-    return mergeVersions(TASKS, a.tasks, b.tasks, a.taskVersions + b.taskVersions, organisers, plan) { v, copies, newer, at ->
-        assignee = v.assignedTo
-        val t = done.newest(copies, newer)
+    }, refusals, "done") { if (it.done) "tick off the task {}" else "untick the task {}" }, a.aside.done + b.aside.done + a.taskVersions + b.taskVersions, rights) { t, s ->
+        rights.possible.organiser(s.by, s.at) || (rights.possible.member(s.by, s.at) && (s.by == assignee || (t.id to s.by) in given))
+    }
+    val tasks = mergeVersions(a.tasks, b.tasks, plan, done, { assignee = it?.assignedTo }) { v, t, at ->
         if (t == null) v.copy(done = false, updatedAt = at).let { it.copy(doneBy = Stamp(sum = it.doneSum())) }
         else v.copy(done = t.done, doneBy = t.doneBy, updatedAt = at)
     }
+    return Triple(tasks, plan.others(), done.others())
 }
 
-/** Photos. A receipt attached to a cost by someone who could not carry that cost out is left out. */
-private fun mergePhotos(a: List<Photo>, b: List<Photo>, roles: Roles, approvals: Approvals, expenses: List<Expense>, refusals: Refusals): List<Photo> {
-    val merged = mergeList(a, b)
-    if (merged.none { it.kind == PhotoKind.RECEIPT && it.by.isNotEmpty() }) return merged
+/**
+ * Photos. A receipt attached to a cost by someone who seems not to have been allowed to carry that cost out is not among them.
+ * It is set aside ([Aside.receipts]) when more news could show that they were, whole, for it is a record of its own.
+ */
+private fun mergePhotos(a: AppData, b: AppData, rights: Rights, expenses: List<Expense>, refusals: Refusals): Pair<List<Photo>, List<Photo>> {
+    val mine = a.photos + a.aside.receipts
+    val theirs = b.photos + b.aside.receipts
+    val merged = keepHands(mine, theirs, mergeList(mine, theirs), { it.hands }) { r, h -> r.copy(hands = h) }
+    if (merged.none { it.kind == PhotoKind.RECEIPT && it.by.isNotEmpty() }) return merged to emptyList()
     val costs = expenses.associateBy { it.id }
-    return merged.filter { p ->
+    val aside = ArrayList<Photo>()
+    val photos = merged.filter { p ->
         if (p.kind != PhotoKind.RECEIPT || p.by.isEmpty()) return@filter true
         val cost = costs[p.ownerId] ?: return@filter true
-        when (roles.at(p.by, p.createdAt)) {
-            Role.ORGANISER -> true
-            Role.DECIDER -> approvals.coveredThen(ProposalKind.COST, cost.id, Stamp(p.by, p.createdAt), cost.costBy)
-            else -> false
-        }.also { if (!it) refusals.add("receipt", "", Stamp(p.by, p.createdAt), "attach a receipt to a cost") }
+        val attached = Stamp(p.by, p.createdAt)
+        rights.carriedOut(ProposalKind.COST, cost.id, attached, cost.costBy).also {
+            if (it) return@also
+            refusals.add("receipt", "", attached, "attach a receipt to a cost")
+            if (rights.couldCarryOut(ProposalKind.COST, cost.id, attached)) aside += p
+        }
     }
+    return photos to aside.sortedBy { it.id }
 }
 
 /**
@@ -618,32 +726,37 @@ private fun mergePhotos(a: List<Photo>, b: List<Photo>, roles: Roles, approvals:
  * change made by someone whose role does not allow it is not accepted while
  * the rest of that record still is. Both copies are checked the same way,
  * whichever phone they came from, so every phone ends up with the same result.
- * Tasks and costs, which are nothing but protected parts, keep the versions that
- * do not stand ([mergeVersions]), so none is lost to news that is still on its way.
+ * What does not stand is kept out of sight ([Versions], [Aside]), so that none of
+ * it is lost to news of roles that is still on its way.
  * Each change turned away is kept for the Organisers ([refusedChanges]).
  * Data still in 2.0's shape is brought up to 2.1 first ([upgradeRecordsTo21]).
  */
 fun merge(a0: AppData, b0: AppData): AppData {
     val a = upgradeRecordsTo21(a0)
     val b = upgradeRecordsTo21(b0)
-    val people = mergePeople(a.people, b.people)
+    val everyone = mergePeople(a.everyone, b.everyone)
+    val people = everyone.people
     val roles = Roles(people)
+    val possible = PossibleRoles(people + everyone.aside, roles.founder)
     val refusals = Refusals(roles)
     val rooms = mergeList(a.rooms, b.rooms)
-    val proposals = mergeProposals(a.proposals, b.proposals, roles, refusals)
-    val approvals = Approvals(proposals)
-    val organisers = everOrganisers(a.people, b.people)
-    val (expenses, costVersions) = mergeExpenses(a, b, organisers, roles, approvals, refusals)
-    val (tasks, taskVersions) = mergeTasks(a, b, organisers, roles, refusals)
-    val items = keepHands(a.items, b.items, mergeItems(a.items, b.items, roles, approvals, rooms, refusals), { it.hands }) { r, h -> r.copy(hands = h) }
+    val (proposals, states) = mergeProposals(a, b, roles, possible, refusals)
+    val rights = Rights(roles, possible, proposals)
+    val (expenses, costVersions, paid) = mergeExpenses(a, b, rights, refusals)
+    val (tasks, taskVersions, done) = mergeTasks(a, b, rights, refusals)
+    val (itemsMerged, itemParts) = mergeItems(a, b, rights, rooms, refusals)
+    val items = keepHands(a.items, b.items, itemsMerged, { it.hands }) { r, h -> r.copy(hands = h) }
     val byId = items.associateBy { it.id }
+    val (photos, receipts) = mergePhotos(a, b, rights, expenses, refusals)
+    val (hidden, hiddenParts) = mergeHidden(a, b, rights, byId, refusals)
+    val (collect, collectParts) = mergeCollect(a, b, rights, byId, refusals)
     val merged = AppData(
         version = maxOf(a.version, b.version),
         move = mergeMove(a.move, b.move, roles, refusals),
         rooms = keepHands(a.rooms, b.rooms, rooms, { it.hands }) { r, h -> r.copy(hands = h) },
         items = items,
         boxes = keepHands(a.boxes, b.boxes, mergeBoxes(a.boxes, b.boxes, roles, refusals), { it.hands }) { r, h -> r.copy(hands = h) },
-        photos = keepHands(a.photos, b.photos, mergePhotos(a.photos, b.photos, roles, approvals, expenses, refusals), { it.hands }) { r, h -> r.copy(hands = h) },
+        photos = photos,
         tasks = tasks,
         expenses = expenses,
         supplies = mergeList(a.supplies, b.supplies),
@@ -653,13 +766,14 @@ fun merge(a0: AppData, b0: AppData): AppData {
         people = people,
         proposals = proposals,
         activity = mergeList(a.activity, b.activity),
-        hidden = mergeHidden(a.hidden, b.hidden, roles, approvals, byId, refusals),
-        collect = mergeCollect(a.collect, b.collect, roles, approvals, byId, refusals),
+        hidden = hidden,
+        collect = collect,
         damage = mergeDamage(a.damage, b.damage, roles, refusals),
         lines = mergeLines(a.lines, b.lines),
         mailbox = mergeMailbox(a.mailbox, b.mailbox, roles),
         taskVersions = taskVersions,
         costVersions = costVersions,
+        aside = Aside(everyone.aside, receipts, itemParts, hiddenParts, collectParts, states, paid, done),
     )
     val kept = keepDeletionsToTheRule(merged, roles, refusals)
     val settled = settle(kept)

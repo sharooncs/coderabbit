@@ -478,7 +478,7 @@ internal fun suggestionStrip(data: AppData, device: DeviceInfo, now: Long = nowM
     val no = recent.filter { it.state == ProposalState.DECLINED }.maxByOrNull { it.decidedAt }
     if (no != null) {
         return SuggestionStrip(
-            people = listOf(data.person(device.personId)),
+            people = listOf(data.me(device)),
             title = "Declined: " + data.describe(no),
             sub = listOfNotNull(if (no.reason.isBlank()) "No reason given" else "“${no.reason.trim()}”", waits).joinToString(" · "),
             button = "View",
@@ -489,7 +489,7 @@ internal fun suggestionStrip(data: AppData, device: DeviceInfo, now: Long = nowM
         if (declined > 0) "$declined declined" else null,
     ).joinToString(" · ")
     return SuggestionStrip(
-        people = listOf(data.person(device.personId)),
+        people = listOf(data.me(device)),
         title = waits ?: answered.ifBlank { "Decided meanwhile" },
         sub = when {
             waits == null -> if (asks) "Your questions" else "Your suggestions"
