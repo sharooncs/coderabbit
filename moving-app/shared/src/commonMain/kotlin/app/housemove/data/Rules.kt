@@ -10,9 +10,11 @@ package app.housemove.data
  * to set it at that time. A copy whose values no longer match its check value
  * was changed without a new stamp and is not accepted.
  *
- * Which role someone had at a time can look otherwise once a phone hears more. A task or a cost is nothing but its
- * protected parts, so its other versions are kept as well, out of every list ([AppData.taskVersions],
- * [AppData.costVersions]), and every merge works out afresh which one stands ([mergeVersions]).
+ * Which role someone had at a time can look otherwise once a phone hears more. So what each part was before, and what
+ * someone who seems to have had no right to made of it, is kept as well, out of every list ([Aside]), and every merge
+ * works out afresh which version stands. A task or a cost is nothing but its protected parts; its other versions are
+ * kept in lists of their own ([AppData.taskVersions], [AppData.costVersions]). Not kept so far: where a thing is, the
+ * settings and the mailbox of the move, whether damage is cleared, a phone's retirement, and deletions.
  *
  *   Item     decision  disposition, deadlineDay               Organiser
  *            room      destRoomId                             Organiser
@@ -165,8 +167,7 @@ fun migrate(d: AppData): AppData = upgradeRecordsTo21(d).let { u ->
             hidden = u.hidden.mapChanged { it.stamped() },
             collect = u.collect.mapChanged { it.stamped() },
             damage = u.damage.mapChanged { it.stamped() },
-            people = settlePeople(u.people),
-        ),
+        ).withPeople(settlePeople(u.everyone)),
     )
 }
 
@@ -249,6 +250,7 @@ internal fun leavingOwnMove(d: AppData): AppData {
         refused = emptyList(),
         taskVersions = emptyList(),
         costVersions = emptyList(),
+        aside = Aside(),
     )
 }
 

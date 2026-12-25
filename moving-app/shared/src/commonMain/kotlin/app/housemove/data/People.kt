@@ -72,8 +72,11 @@ fun AppData.can(role: Role, action: Action): Boolean {
 /** Is there anyone who can run the move? */
 fun AppData.hasOrganiser(): Boolean = people.any { it.role == Role.ORGANISER && !it.removed }
 
-/** The person this phone belongs to. */
-fun AppData.me(device: DeviceInfo): Person? = person(device.personId)
+/**
+ * The person this phone belongs to. When nobody with the right to seems to have added them, they are not in the move and
+ * the phone has the least rights, but it is still theirs: they may turn out to have been added rightly ([Aside.people]).
+ */
+fun AppData.me(device: DeviceInfo): Person? = person(device.personId) ?: aside.people.firstOrNull { it.id == device.personId }
 
 /**
  * This phone's role. Data with no people in it at all (from before 2.0) goes by the phone's old
@@ -201,25 +204,79 @@ class Roles(people: Collection<Person>) {
 
 fun AppData.roles(): Roles = Roles(people)
 
-/** People with their [Person.role] and [Person.removed] set from their grants. People nobody had the right to add are left out. */
-internal fun settlePeople(people: List<Person>): List<Person> {
-    if (people.isEmpty()) return people
-    val roles = Roles(people)
-    return people.mapNotNull { p ->
-        val (role, removed) = roles.now(p.id) ?: return@mapNotNull null
-        if (p.role == role && p.removed == removed && !p.deleted) p else p.copy(role = role, removed = removed, deleted = false)
+/**
+ * Who could have had which role from when, if news still on its way made every grant count that it can: one made by someone
+ * who by then could have been an Organiser, or an open one that counts whatever arrives (see [Roles]). News can only take
+ * someone's right away, or show that it was never taken away, and whoever passes on what a person did passes on the grants
+ * that person has. So what nobody could have had the right to on this reading never comes to count, and need not be kept.
+ */
+internal class PossibleRoles(people: Collection<Person>, founder: String?) {
+    private val organiser = HashMap<String, Long>()
+    private val decider = HashMap<String, Long>()
+    private val member = HashMap<String, Long>()
+
+    init {
+        val all = people.flatMap { p -> p.grants.filter { !it.removed }.map { p.id to it } }.sortedBy { it.second.at }
+        // Each time round someone more can turn out to have been an Organiser at the very moment they made a grant.
+        do {
+            var more = false
+            fun note(who: HashMap<String, Long>, id: String, at: Long) {
+                if (at < (who[id] ?: Long.MAX_VALUE)) who[id] = at.also { more = true }
+            }
+            for ((id, g) in all) {
+                val could = if (g.by.isEmpty()) id == founder || (g.phone.isEmpty() && g.at < OPEN_GRANT_CUTOFF) else organiser(g.by, g.at)
+                if (!could) continue
+                note(member, id, g.at)
+                if (g.role != Role.HELPER) note(decider, id, g.at)
+                if (g.role == Role.ORGANISER) note(organiser, id, g.at)
+            }
+        } while (more)
     }
+
+    fun organiser(id: String, time: Long): Boolean = organiser[id].let { it != null && it <= time }
+
+    /** A Decider, or an Organiser. */
+    fun decider(id: String, time: Long): Boolean = decider[id].let { it != null && it <= time }
+    fun member(id: String, time: Long): Boolean = member[id].let { it != null && it <= time }
+
+    /** Could someone have added them to the move? */
+    fun added(id: String): Boolean = id in member
+
+    /** With a single Organiser nobody can turn out to have taken anyone's right away. */
+    val severalOrganisers: Boolean get() = organiser.size > 1
+}
+
+/** The people of a move ([people]), and those whom nobody with the right to seems to have added ([aside], see [Aside.people]). */
+internal class SettledPeople(val people: List<Person>, val aside: List<Person>)
+
+/**
+ * [everyone] with their [Person.role] and [Person.removed] set from their grants. People nobody seems to have had the right to
+ * add are not in the move. They are set aside when more news could show that somebody had, and left out otherwise.
+ */
+internal fun settlePeople(everyone: List<Person>): SettledPeople {
+    if (everyone.isEmpty()) return SettledPeople(everyone, everyone)
+    val roles = Roles(everyone)
+    val possible by lazy { PossibleRoles(everyone, roles.founder) }
+    val aside = ArrayList<Person>()
+    fun Person.with(role: Role, removed: Boolean) = if (this.role == role && this.removed == removed && !deleted) this else copy(role = role, removed = removed, deleted = false)
+    val people = everyone.mapNotNull { p ->
+        val now = roles.now(p.id)
+        // With the least rights, whatever their own copy says of them.
+        if (now == null && possible.added(p.id)) aside += p.with(Role.HELPER, removed = false)
+        now?.let { (role, removed) -> p.with(role, removed) }
+    }
+    return SettledPeople(people, aside.sortedBy { it.id })
 }
 
 private val GRANT_ORDER = compareBy<Grant>({ it.at }, { it.by }, { it.role.ordinal }, { it.removed }, { it.thanks }, { it.phone })
 
 /**
- * Two phones' copies of the people: newest details win, and every grant and every phone either
- * phone knows is kept. A phone once retired stays retired, and once its last work has been taken
+ * Two phones' copies of everyone they know of ([everyone]): newest details win, and every grant and every
+ * phone either phone knows is kept. A phone once retired stays retired, and once its last work has been taken
  * in, stays so. A retirement counts only when an Organiser made it.
  */
-internal fun mergePeople(a: List<Person>, b: List<Person>): List<Person> {
-    if (a.isEmpty() && b.isEmpty()) return a
+internal fun mergePeople(a: List<Person>, b: List<Person>): SettledPeople {
+    if (a.isEmpty() && b.isEmpty()) return SettledPeople(a, a)
     val other = HashMap<String, Person>()
     for (p in a) other[p.id] = p
     for (p in b) other.mergeValue(p.id, p) { x, y -> x.copy(grants = (x.grants + y.grants), phones = mergePhones(x.phones, y.phones)) }
@@ -229,7 +286,8 @@ internal fun mergePeople(a: List<Person>, b: List<Person>): List<Person> {
         val phones = mergePhones(p.phones, both.phones)
         if (grants == p.grants && phones == p.phones) p else p.copy(grants = grants, phones = phones)
     }
-    return keepRetirementsToTheRule(settlePeople(merged))
+    val settled = settlePeople(merged)
+    return SettledPeople(keepRetirementsToTheRule(settled.people), settled.aside)
 }
 
 /** Map.merge: [value] under [key], or what [remap] makes of the value already there and [value]. */
@@ -428,7 +486,7 @@ val HIDDEN_FROM_HELPERS = setOf(PhotoKind.RECEIPT, PhotoKind.SERIAL)
  * but it goes by what it knows, and it may take this phone's person for more than a Helper (it
  * has heard of a promotion that does not count, say). So a phone whose person was a Helper before
  * the merge and is one after it takes in none of it: its costs, cost suggestions, and receipt and
- * serial-label photos stay exactly as they were ([was]).
+ * serial-label photos stay exactly as they were ([was]), and so does what it has set aside of them.
  */
 internal fun AppData.withHelpersShareOf(was: AppData): AppData {
     val photosWere = was.photos.filter { it.kind in HIDDEN_FROM_HELPERS }.associateBy { it.id }
@@ -440,6 +498,7 @@ internal fun AppData.withHelpersShareOf(was: AppData): AppData {
         costVersions = was.costVersions,
         photos = photos.mapNotNull { if (it.kind in HIDDEN_FROM_HELPERS) photosWere[it.id] else it } + photosWere.values.filter { it.id !in photoIds },
         proposals = proposals.mapNotNull { if (it.kind == ProposalKind.COST) suggestionsWere[it.id] else it } + suggestionsWere.values.filter { it.id !in suggestionIds },
+        aside = aside.withHiddenOf(was.aside),
     )
 }
 
@@ -457,4 +516,5 @@ fun AppData.visibleTo(role: Role?): AppData =
         costVersions = emptyList(),
         photos = photos.filter { it.kind !in HIDDEN_FROM_HELPERS },
         proposals = proposals.filter { it.kind != ProposalKind.COST },
+        aside = aside.forHelpers(),
     )

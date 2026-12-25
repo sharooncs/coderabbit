@@ -36,16 +36,43 @@ internal class Refusals(@Suppress("UNUSED_PARAMETER") roles: Roles) {
 }
 
 /**
- * Changes refused at a merge that no Organiser has dismissed yet, newest first. For Organisers' Home. A change to a task or a
- * cost that turned out to be an Organiser's after all, once the rest of the news arrived, was kept and counts
- * ([mergeVersions]), so it is not among them.
+ * Changes refused at a merge that no Organiser has dismissed yet, newest first. For Organisers' Home. One that turned out to
+ * be its author's to make after all, once the rest of the news arrived, was kept ([Aside]) and counts, so it is not among them.
  */
 fun AppData.refusedChanges(): List<RefusedChange> {
     val open = refused.filter { !it.deleted }
     if (open.isEmpty()) return open
     val roles = roles()
-    return open.filter { !((it.what == "task" || it.what == "cost") && roles.organiserAt(it.by, it.at)) }
+    return open.filter { !(it.what in KEPT && !isDeleteRequest(it) && (roles.organiserAt(it.by, it.at) || stands(it))) }
         .sortedWith(compareByDescending<RefusedChange> { it.at }.thenBy { it.id })
+}
+
+/** The parts that are kept when they do not count ([RefusedChange.what]), all of which an Organiser may set. A change to any other part is lost once refused. */
+private val KEPT = setOf(
+    "task", "done", "cost", "paid", "receipt", "decision", "room", "outcome", "handover", "handed", "details", "price", "sale", "collect", "suggestion", "approval",
+)
+
+/** An approval of a request to delete something, which is not kept: the thing came back, and the request with it. */
+private fun AppData.isDeleteRequest(r: RefusedChange): Boolean = r.what == "approval" && proposals.any { it.id == r.targetId && it.deletes }
+
+/** Is this change what the data now has? A Decider or a Helper may have had the right to it too. */
+private fun AppData.stands(r: RefusedChange): Boolean {
+    fun Stamp.same() = by == r.by && at == r.at
+    fun item(part: (Item) -> Stamp) = items.any { it.id == r.targetId && part(it).same() }
+    fun hidden(part: (Hidden) -> Stamp) = hidden.any { it.id == r.targetId && part(it).same() }
+    return when (r.what) {
+        "outcome" -> item { it.outcomeBy }
+        "handover" -> item { it.handoverBy }
+        "handed" -> item { it.handedOverBy }
+        "details" -> hidden { it.detailsBy }
+        "sale" -> hidden { it.saleBy }
+        "collect" -> collect.any { it.id == r.targetId && it.by.same() }
+        "paid" -> expenses.any { it.id == r.targetId && it.paidBy.same() }
+        "done" -> tasks.any { it.id == r.targetId && it.doneBy.same() }
+        "receipt" -> photos.any { it.kind == PhotoKind.RECEIPT && it.by == r.by && it.createdAt == r.at }
+        "suggestion" -> proposals.any { it.by == r.by && it.createdAt == r.at && !it.deleted }
+        else -> false
+    }
 }
 
 /**

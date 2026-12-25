@@ -211,6 +211,10 @@ class NotANumberTest {
         hidden = listOf(Hidden(id = "i")),
         collect = listOf(Collect(id = "i")),
         costVersions = listOf(Expense(id = "e", amount = 8.0)),
+        aside = Aside(
+            items = listOf(Item(id = "i")), hidden = listOf(Hidden(id = "i")), collect = listOf(Collect(id = "i")),
+            proposals = listOf(Proposal(id = "p", expense = Expense(id = "e2", amount = 5.0))), paid = listOf(Expense(id = "e")),
+        ),
     )
 
     /** What lets a test hold NaN in data, which the app's own JSON never reads. */
@@ -225,6 +229,9 @@ class NotANumberTest {
                 "move.vanCapacityM3", "rooms[0].doorWidthCm", "items[0].price", "items[0].widthCm", "items[0].depthCm", "items[0].heightCm",
                 "items[0].value", "items[0].soldFor", "expenses[0].amount", "proposals[0].price", "proposals[0].expense.amount",
                 "hidden[0].value", "hidden[0].price", "hidden[0].soldFor", "collect[0].amount", "costVersions[0].amount",
+                "aside.items[0].price", "aside.items[0].widthCm", "aside.items[0].depthCm", "aside.items[0].heightCm", "aside.items[0].value", "aside.items[0].soldFor",
+                "aside.hidden[0].value", "aside.hidden[0].price", "aside.hidden[0].soldFor", "aside.collect[0].amount", "aside.paid[0].amount",
+                "aside.proposals[0].price", "aside.proposals[0].expense.amount",
             ),
             paths.toSet(),
         )

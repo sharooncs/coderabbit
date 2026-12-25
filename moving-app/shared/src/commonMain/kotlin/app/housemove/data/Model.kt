@@ -724,6 +724,11 @@ data class AppData(
      */
     val taskVersions: List<Task> = emptyList(),
     val costVersions: List<Expense> = emptyList(),
+    /**
+     * What else does not count on the news of roles this phone has, or no longer does, and may once it hears more: people,
+     * receipts, and decisions and other parts of records (see Aside.kt). In no list, and not written, while there is none.
+     */
+    val aside: Aside = Aside(),
 ) {
     /** Look-ups over the records that belong to items and boxes, made once per dataset. Not saved or compared. */
     internal val index: RecordIndex by lazy { RecordIndex(this) }

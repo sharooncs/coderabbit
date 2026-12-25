@@ -109,6 +109,7 @@ internal object SimUpdates {
                 expenses = first!!.expenses, costVersions = first!!.costVersions, hidden = first!!.hidden, refused = first!!.refused, collect = first!!.collect,
                 photos = targetAfter.photos.filter { it.kind !in HIDDEN_FROM_HELPERS } + first!!.photos.filter { it.kind in HIDDEN_FROM_HELPERS },
                 proposals = targetAfter.proposals.filter { it.kind != ProposalKind.COST } + first!!.proposals.filter { it.kind == ProposalKind.COST },
+                aside = targetAfter.aside.withHiddenOf(first!!.aside),
             ).let { d -> d.records().toMap() == first!!.records().toMap() && d.move == first!!.move }
             if (n == 1 && first != null && targetAfter != first && !onlyHidden) {
                 val a = first!!.records().toMap()
@@ -130,5 +131,6 @@ internal object SimUpdates {
     /** What a Helper is not sent that [d] holds, by record. */
     private fun hiddenOf(d: AppData): Set<String> =
         (d.expenses.map { "expense:" + it.id + "@" + it.updatedAt } + d.costVersions.map(::versionKey) + d.hidden.map { "hidden:" + it.id + "@" + it.updatedAt } +
-            d.photos.filter { it.kind in HIDDEN_FROM_HELPERS }.map { "photo:" + it.id } + d.refused.map { "refused:" + it.id }).toSet()
+            d.photos.filter { it.kind in HIDDEN_FROM_HELPERS }.map { "photo:" + it.id } + d.refused.map { "refused:" + it.id } +
+            d.aside.receipts.map { "aside-photo:" + it.id } + d.aside.parts().filter { hidden(it.second) }.map { "aside-" + it.first }).toSet()
 }

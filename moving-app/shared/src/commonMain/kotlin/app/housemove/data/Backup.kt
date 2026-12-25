@@ -68,7 +68,7 @@ object Backup {
                 ZipWriter(out).use { zip ->
                     zip.put(DATA_ENTRY) { AppJson.encodeToString(data).toUtf8() }
                     zip.put(ABOUT_ENTRY) { AppJson.encodeToString(about).toUtf8() }
-                    for (p in data.livePhotos) {
+                    for (p in data.photosWithFiles) {
                         if (p.kind !in HIDDEN_FROM_HELPERS) continue
                         val f = File(store.photoDir, p.file)
                         if (!f.isFile) continue
@@ -81,7 +81,7 @@ object Backup {
             ZipWriter(out).use { zip ->
                 zip.put(DATA_ENTRY) { AppJson.encodeToString(data).toUtf8() }
                 zip.put(ABOUT_ENTRY) { AppJson.encodeToString(about).toUtf8() }
-                for (p in data.livePhotos) {
+                for (p in data.photosWithFiles) {
                     val f = File(store.photoDir, p.file)
                     if (!f.isFile) continue
                     zip.putFile(PHOTO_PREFIX + p.file, f)
@@ -158,7 +158,7 @@ object Backup {
             // (anything saved before 2.0) are taken as they stand rather than turned away as a sync would.
             store.restore(migrate(d), replace, helpersShare = about.helpersShare, madeBy = about.by, identity = about.identity)
             // The files of photos the move now has on record are kept; any other file in the zip is not.
-            val wanted = store.data.value.photos.filter { !it.deleted }.map { it.file }.toSet()
+            val wanted = store.data.value.photosWithFiles.map { it.file }.toSet()
             var photos = 0
             val kept = ArrayList<String>()
             for (tmp in staged) {

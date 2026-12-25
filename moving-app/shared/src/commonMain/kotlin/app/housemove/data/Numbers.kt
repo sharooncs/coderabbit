@@ -96,7 +96,8 @@ private fun Double?.bad(): Boolean = this != null && !isFinite()
 internal fun AppData.firstNonFinite(): String? {
     if (move.vanCapacityM3.bad()) return "the load space"
     for (r in rooms) if (r.doorWidthCm.bad()) return "a door's width"
-    for (i in items) {
+    // What is set aside is in the data as well, and is written with it.
+    for (list in listOf(items, aside.items)) for (i in list) {
         when {
             i.widthCm.bad() -> return "an item's width"
             i.depthCm.bad() -> return "an item's depth"
@@ -106,19 +107,18 @@ internal fun AppData.firstNonFinite(): String? {
             i.soldFor.bad() -> return "what an item sold for"
         }
     }
-    for (h in hidden) {
+    for (list in listOf(hidden, aside.hidden)) for (h in list) {
         when {
             h.value.bad() -> return "what an item is worth"
             h.price.bad() -> return "an item's asking price"
             h.soldFor.bad() -> return "what an item sold for"
         }
     }
-    for (e in expenses) if (e.amount.bad()) return "a cost's amount"
-    for (e in costVersions) if (e.amount.bad()) return "a cost's amount"
-    for (p in proposals) {
+    for (list in listOf(expenses, costVersions, aside.paid)) for (e in list) if (e.amount.bad()) return "a cost's amount"
+    for (list in listOf(proposals, aside.proposals)) for (p in list) {
         if (p.price.bad()) return "a suggested asking price"
         if (p.expense?.amount.bad()) return "a suggested cost's amount"
     }
-    for (c in collect) if (c.amount.bad()) return "an amount to collect"
+    for (list in listOf(collect, aside.collect)) for (c in list) if (c.amount.bad()) return "an amount to collect"
     return null
 }

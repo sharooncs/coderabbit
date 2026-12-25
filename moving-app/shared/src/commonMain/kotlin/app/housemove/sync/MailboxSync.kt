@@ -26,6 +26,7 @@ import app.housemove.data.isFile
 import app.housemove.data.isSafeFileName
 import app.housemove.data.merge
 import app.housemove.data.phoneEntry
+import app.housemove.data.photosWithFiles
 import app.housemove.data.refusal
 import app.housemove.data.sentTo
 import app.housemove.data.startThread
@@ -528,7 +529,7 @@ class MailboxSync(
     /** The photos to send [p] small copies of: this phone's person's, whose files are here in full, that it has not acknowledged. */
     private fun photosFor(store: Store, d: AppData, p: Peer, pb: PeerBox, now: Long): List<Photo> {
         val me = store.me?.id ?: return emptyList()
-        return d.livePhotos.filter { ph ->
+        return d.photosWithFiles.filter { ph ->
             ph.by == me && isSafeFileName(ph.file) && ph.file !in pb.delivered && !store.isSmallCopy(ph.file) &&
                 (p.role != Role.HELPER || ph.kind !in HIDDEN_FROM_HELPERS) &&
                 (pb.pending[ph.file]?.let { now - it.at >= resendMs } ?: true) &&

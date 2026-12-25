@@ -331,7 +331,7 @@ object Update {
      */
     internal fun photosFor(store: Store): List<Photo> {
         val since = store.device.value.sharedAllUpTo
-        return store.data.value.livePhotos.filter { maxOf(it.updatedAt, it.createdAt) > since && isSafeFileName(it.file) && File(store.photoDir, it.file).isFile }
+        return store.data.value.photosWithFiles.filter { maxOf(it.updatedAt, it.createdAt) > since && isSafeFileName(it.file) && File(store.photoDir, it.file).isFile }
     }
 
     // ---- reading one --------------------------------------------------------------------
@@ -570,7 +570,7 @@ object Update {
         if (retired != null) store.markCollected(from)
         // The files of photos the move now has on record, that this phone has no file for yet, are kept, as small copies.
         val after = store.data.value
-        val wanted = after.photos.filter { !it.deleted && (!helperHere || it.kind !in HIDDEN_FROM_HELPERS) }.map { it.file }.toSet()
+        val wanted = after.photosWithFiles.filter { !helperHere || it.kind !in HIDDEN_FROM_HELPERS }.map { it.file }.toSet()
         val kept = ArrayList<String>()
         for ((file, tmp) in staged) {
             val target = File(store.photoDir, file)
@@ -663,5 +663,6 @@ internal fun AppData.workOf(id: String, here: AppData): AppData {
         damage = damage.filter { it.by == id },
         lines = lines.filter { it.by == id },
         mailbox = here.mailbox,
+        aside = aside.workOf(id),
     )
 }

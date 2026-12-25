@@ -298,6 +298,7 @@ class Store internal constructor(
         for (list in listOf<List<Rec>>(
             d.rooms, d.items, d.boxes, d.photos, d.tasks, d.expenses, d.supplies, d.trips, d.readings, d.entries,
             d.people, d.proposals, d.activity, d.hidden, d.collect, d.damage, d.lines, d.refused, d.taskVersions, d.costVersions,
+            d.aside.people, d.aside.receipts, d.aside.items, d.aside.hidden, d.aside.collect, d.aside.proposals, d.aside.paid, d.aside.done,
         )) {
             for (r in list) if (r.updatedAt > m) m = r.updatedAt
         }
@@ -404,7 +405,7 @@ class Store internal constructor(
         // out does not make the phone nobody. Only becomePerson, joinAs and starting again change it.
         val asked = f(before).let { if (it.personId.isBlank() && before.personId.isNotBlank()) it.copy(personId = before.personId) else it }
         val d = _data.value
-        val me = d.person(before.personId)
+        val me = d.me(before)
         if (asked.name != before.name && asked.name.isNotBlank()) phone.updateSettings { it.copy(name = asked.name.trim()) }
         if (me != null && asked.personId == before.personId) {
             var mine: Person = me
@@ -424,8 +425,7 @@ class Store internal constructor(
                 if (role != mine.role) mine = mine.copy(role = role, grants = mine.grants + grantOf(role, false, t, Actor(d, me).signature))
             }
             if (mine != me) {
-                val saved = mine.copy(updatedAt = t)
-                _data.value = d.copy(people = d.people.map { if (it.id == me.id) saved else it })
+                _data.value = d.withRecordOf(mine.copy(updatedAt = t))
                 scheduleSave()
             }
         }
@@ -455,17 +455,18 @@ class Store internal constructor(
     /** May this phone's person do [action]? See [AppData.can] for the table. */
     fun can(action: Action): Boolean = _data.value.can(_device.value, action)
 
-    private fun actor(d: AppData) = Actor(d, d.person(_device.value.personId))
+    private fun actor(d: AppData) = Actor(d, d.me(_device.value))
 
     /**
      * Make sure this phone has a person, so that it is never nobody. Data from
      * before 2.0 has none: the phone then becomes an Organiser, or a Helper if
-     * its old helper switch was on. Nobody appointed them, so the grant is an open one.
+     * its old helper switch was on. Nobody appointed them, so the grant is an open one. A phone whose person
+     * is set aside ([Aside.people]) is still theirs, and no one is made up in their place.
      */
     private fun ensureMe(restoring: Boolean = false, madeBefore21: Boolean = false) = synchronized(lock) {
         val dev = _device.value
         val d = _data.value
-        if (d.person(dev.personId) == null) {
+        if (d.me(dev) == null) {
             val only = d.people.singleOrNull()
             if (dev.personId.isEmpty() && only != null && only.grants.firstOrNull()?.by == "") {
                 // The person was saved but not yet which phone it is: the app was closed in between.
@@ -551,7 +552,7 @@ class Store internal constructor(
     private fun mirrorMe() {
         val dev = _device.value
         val d = _data.value
-        val p = d.person(dev.personId) ?: return
+        val p = d.me(dev) ?: return
         val own = p.phones.firstOrNull { it.id == phone.id }?.letter?.ifBlank { null }
         val next = dev.copy(name = p.name, letter = own ?: p.letter.ifBlank { dev.letter }, helper = d.roleOf(dev) == Role.HELPER)
         if (next != dev) writeDevice(next)
@@ -562,7 +563,7 @@ class Store internal constructor(
     /**
      * Replace the data with [f] of it. This is the raw write: nothing is checked, stamped or logged, except that a
      * change that would put NaN or an infinity into the data is refused and nothing of it is kept ([firstNonFinite]):
-     * the data could not be saved with it. What a task or a cost said before is kept with its other versions
+     * the data could not be saved with it. What each protected part was before is kept with its other versions
      * ([keepVersions]). Ok holds the data as it is now.
      */
     fun update(f: (AppData) -> AppData): Outcome<AppData> {
@@ -1047,7 +1048,11 @@ class Store internal constructor(
 
     private fun Draft.savePerson(p: Person): Person {
         val saved = p.copy(updatedAt = t)
-        d = d.copy(people = if (d.people.any { it.id == p.id }) d.people.map { if (it.id == p.id) saved else it } else d.people + saved)
+        d = d.copy(
+            people = if (d.people.any { it.id == p.id }) d.people.map { if (it.id == p.id) saved else it } else d.people + saved,
+            // Someone set aside who is let in now is in the move from here on.
+            aside = if (d.aside.people.any { it.id == p.id }) d.aside.copy(people = d.aside.people.filter { it.id != p.id }) else d.aside,
+        )
         return saved
     }
 
@@ -1160,9 +1165,9 @@ class Store internal constructor(
         val old = d.person(dev.personId)
         val selfMade = old != null && !old.removed && old.grants.all { it.by.isEmpty() || it.by == old.id }
         val saved = target.copy(joinedAt = t, updatedAt = t)
-        _data.value = d.copy(
-            people = settlePeople(
-                d.people.map {
+        _data.value = d.withPeople(
+            settlePeople(
+                d.everyone.map {
                     when {
                         it.id == personId -> saved
                         selfMade && it.id == old!!.id -> it.copy(grants = it.grants + grantOf(it.role, true, t, Actor(d, old).signature), updatedAt = t)
@@ -1201,7 +1206,10 @@ class Store internal constructor(
         var merged = merge(distrustUnstamped(offerFor(personId)), incoming)
         // What this phone brings of its own goes to the inviting phone in the same exchange, before this; a Helper's
         // phone then keeps none of the hidden records (its photos stay until their files have gone across too).
-        if (asHelper) merged = merged.copy(hidden = emptyList(), refused = emptyList(), collect = merged.collect.filter { it.to == personId })
+        if (asHelper) merged = merged.copy(
+            hidden = emptyList(), refused = emptyList(), collect = merged.collect.filter { it.to == personId },
+            aside = merged.aside.copy(hidden = emptyList(), collect = emptyList()),
+        )
         val t = now()
         _data.value = merged.copy(people = merged.people.map { if (it.id == personId) it.copy(joinedAt = t, updatedAt = t) else it })
         val joined = identity ?: MoveIdentity(id = remote.derivedMoveId())
@@ -1246,11 +1254,11 @@ class Store internal constructor(
         synchronized(lock) {
             val d = _data.value
             if (d.people.none { it.id == peer.id }) return
-            val people = mergePeople(d.people, listOf(peer))
-            if (people == d.people) return
+            val next = d.withPeople(mergePeople(d.everyone, listOf(peer)))
+            if (next === d) return
             val seen = maxOf(peer.updatedAt, peer.grants.maxOfOrNull { it.at } ?: 0L)
             lastStamp.updateAndGet { maxOf(it, seen) }
-            _data.value = d.copy(people = people)
+            _data.value = next
             ensureMe()
         }
         scheduleSave()
@@ -1599,8 +1607,9 @@ class Store internal constructor(
             fun AppData.helperHere() = hasOrganiser() && roleOf(dev) == Role.HELPER
             if (was.helperHere() && merged.helperHere()) merged = merged.withHelpersShareOf(was).withHelpersHiddenOf(was, dev.personId)
             _data.value = merged
-            // What arrived can show that this phone's person was never rightly in the move (whoever added them had
-            // already lost the right to). The phone is not left as nobody: it goes on as a Helper nobody has added yet.
+            // What arrived can say that this phone's person was never rightly in the move (whoever added them had already
+            // lost the right to). The phone is not left as nobody: it goes on with the least rights, as that person while
+            // more news could show that they were ([Aside.people]), or else as a Helper nobody has added yet.
             ensureMe()
             giveWayOnLetter()
             ensureMyPhone()
@@ -1623,7 +1632,7 @@ class Store internal constructor(
             var next = migrate(other)
             // An older copy of the move does not know what this phone's person has been granted since.
             // Whoever restores it stays who they are, so a phone cannot restore itself out of its own move.
-            if (mine != null && next.person(mine.id) != null) next = next.copy(people = mergePeople(next.people, listOf(mine)))
+            if (mine != null && next.everyone.any { it.id == mine.id }) next = next.withPeople(mergePeople(next.everyone, listOf(mine)))
             _data.value = next
             ensureMe(restoring = true)
         }
@@ -1715,7 +1724,7 @@ class Store internal constructor(
             }
             var next = incoming
             if (sameMove(cur, incoming) && cur.people.isNotEmpty()) {
-                next = next.copy(people = mergePeople(next.people, cur.people))
+                next = next.withPeople(mergePeople(next.everyone, cur.everyone))
                 if (helpersShare) {
                     next = next.copy(
                         expenses = cur.expenses,
@@ -1725,6 +1734,7 @@ class Store internal constructor(
                         hidden = cur.hidden,
                         refused = cur.refused,
                         collect = cur.collect,
+                        aside = next.aside.withHiddenOf(cur.aside),
                     )
                 }
             }
@@ -1859,7 +1869,7 @@ class Store internal constructor(
      * nothing (see [Roles]).
      */
     internal fun letIn(peer: Person): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
-        val base = d.person(peer.id) ?: peer
+        val base = d.everyone.firstOrNull { it.id == peer.id } ?: peer
         val saved = savePerson(base.copy(role = Role.HELPER, grants = base.grants + grantOf(Role.HELPER, false, t, actor.signature)))
         events.say("let ${peer.name.ifBlank { "a phone" }} in as a Helper", peer.id)
         Outcome.Ok(saved)
@@ -2000,7 +2010,7 @@ class Store internal constructor(
         count(d.collect, hidden = { true })
         if (d.move.updatedAt > upTo) changes++
         var photos = 0
-        for (p in d.photos) {
+        for (p in d.photos + d.aside.receipts) {
             val limit = if (p.kind in HIDDEN_FROM_HELPERS) upToAll else upTo
             if (!p.deleted && maxOf(p.updatedAt, p.createdAt) > limit && File(photoDir, p.file).isFile) photos++
             else if (p.updatedAt > limit) changes++
@@ -2261,9 +2271,9 @@ class Store internal constructor(
             // With [sent], the data that went to that phone: only what it was sent goes (see keepingUnsent).
             val next = d.withoutHiddenFor(dev.personId).let { if (sent == null) it else it.keepingUnsent(d, sent, dev.personId) }
             if (next == d) return false
-            val kept = next.photos.map { it.file }.toSet()
+            val kept = (next.photos + next.aside.receipts).map { it.file }.toSet()
             _data.value = next
-            d.photos.filter { it.kind in HIDDEN_FROM_HELPERS && it.file !in kept }
+            (d.photos + d.aside.receipts).filter { it.kind in HIDDEN_FROM_HELPERS && it.file !in kept }
         }
         scheduleSave()
         dropped.forEach { File(photoDir, it.file).delete() }
