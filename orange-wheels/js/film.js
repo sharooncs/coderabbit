@@ -54,7 +54,7 @@ export class Film {
     this.shown = this.pasted = this.hung = this.kept = undefined;
     this.painted = false;
     this.travels = new Map(); this.sums = [];
-    this.held = new Map(); this.half = null; this.painter.forget();
+    this.held = new Map(); this.half = null; this.misses = 0; this.painter.forget();
     this.load();
   }
 
@@ -306,12 +306,16 @@ export class Film {
       if (this.half === half && this.since !== undefined && !this.finger) { // Otherwise the camera is off again: another time.
         const all = painter.slice(next, piece, half.top, wanted);
         half.top += height;
+        this.misses = 0;
         if (all) this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity);
         if (all || half.top >= next.naturalHeight) this.half = null;
       }
       piece.close();
       setTimeout(() => { this.busy = false; this.redraw(); }, 16);
-    }).catch(() => { this.half = null; setTimeout(() => { this.busy = false; }, 1000); });
+    }).catch(() => { // Once more in a second. After a few of those, not before the camera has moved.
+      this.half = null;
+      setTimeout(() => { this.busy = false; if (++this.misses < 4) this.redraw(); }, 1000);
+    });
   }
   // One slice of a photograph, cut in the background (cut.js), or here if that cannot be had.
   slice(src, top) {

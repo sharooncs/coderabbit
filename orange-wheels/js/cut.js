@@ -4,10 +4,9 @@ let whole = null, from = '';
 
 export async function cut(src, top, rows) {
   if (from !== src) {
-    whole?.close(); whole = null; from = src;
+    whole?.close(); whole = null; from = '';
     const made = await createImageBitmap(await (await fetch(src, { cache: 'force-cache' })).blob());
-    if (from !== src) { made.close(); throw new Error('another one is wanted by now'); }
-    whole = made;
+    whole?.close(); whole = made; from = src; // Only now, so that a photograph that failed is asked for again.
   }
   const height = Math.min(rows, whole.height - top), piece = await createImageBitmap(whole, 0, top, whole.width, height);
   if (top + height >= whole.height) { whole.close(); whole = null; from = ''; }
