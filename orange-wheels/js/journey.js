@@ -149,12 +149,13 @@ export function journey() {
   $('stop').addEventListener('click', () => { touched = 0; stop(); });
 
   // Let go of the scroll between two rooms and the walk carries on to the next one by itself.
-  function carryOn() {
+  // hand: it was a finger that let go. A key or a wheel may only be pausing.
+  function carryOn(hand) {
     const s = read(), i = stretch(s);
     if (drive || finger || performance.now() - touched > 2500 || s <= 0 || s >= GOAL) { wake(); return; }
     const close = nearest(s), off = Math.abs(s - stops[close]), next = facing > 0 ? i + 1 : i;
     if (off <= 0.0005) return;
-    if (off < 0.03 && Math.abs(speed) < 0.1) wake(); // A key or a wheel may only be pausing.
+    if (off < 0.03 && Math.abs(speed) < 0.1) { if (hand) walk(close); else wake(); }
     else if (speed * facing > 0.2 && Math.abs(stops[next] - at) < 0.05 && rooms[next + facing]) walk(next + facing); // No room to halt there.
     else walk(next);
   }
@@ -165,12 +166,13 @@ export function journey() {
   // The page has come to rest.
   const settled = () => {
     if (finger) return;
+    const finished = flung || pinch;
     flung = pinch = false;
     if (zoomed()) return;
     const home = hold ? END : pinned && !drive && scrollY <= pageY(END) + 1 ? target : null;
     hold = pinned = false;
     if (home !== null) { scrollTo(0, pageY(home)); lastY = scrollY; wake(); }
-    carryOn(); // Two fingers may have ended the tour between two rooms.
+    carryOn(finished); // Two fingers may have ended the tour between two rooms.
   };
   addEventListener('touchstart', e => {
     finger = film.finger = true;
@@ -208,28 +210,29 @@ export function journey() {
       const pace = speed;
       stop(true);
       speed = pace;
-      Object.assign(grip, { ours: true, from: at, y });
+      Object.assign(grip, { ours: true, from: at, y, edge: y, dir: Math.sign(up) || 1 });
       target = at;
     }
     e.preventDefault();
     const gone = Math.max(1, e.timeStamp - grip.time);
     grip.pace += ((grip.last - y) / seg / gone * 1000 - grip.pace) * Math.min(1, gone / 40);
     grip.last = y; grip.time = e.timeStamp;
+    // Which way it is going: it has turned round once it is a little way back from the furthest it went, however slowly.
+    if ((grip.edge - y) * grip.dir > 0) grip.edge = y; else if (Math.abs(grip.edge - y) > 12) { grip.dir *= -1; grip.edge = y; }
     target = clamp(grip.from + (grip.y - y) / seg, 0, GOAL);
     wake();
   };
   if (touch) for (const el of [screen, map, menu]) el.addEventListener('touchmove', drag, { passive: false });
   // off: the swipe was broken off, by a second finger or by the phone. That is no wish to go anywhere.
   function release(time, off) {
-    const { ours, from, walking, bound: heading, way, ended, pace: last } = grip, pace = time - grip.time > 90 ? 0 : last; // Held still before letting go.
+    const { ours, from, walking, bound: heading, way, ended, dir } = grip, pace = time - grip.time > 90 ? 0 : grip.pace; // Held still before letting go.
     grip = null;
-    if (!ours) { if (ended) carryOn(); return; } // A tap.
+    if (!ours) { if (ended) carryOn(true); return; } // A tap.
     if (off || (Math.abs(target - from) < 0.04 && Math.abs(pace) < 0.3)) { // Or hardly a swipe.
       const i = walking ? heading : nearest(from);
       if (walking || Math.abs(at - stops[i]) > 0.002) walk(i); else { target = at; wake(); }
       return;
     }
-    const move = target - from, dir = Math.sign(Math.abs(last) > 0.06 ? last : move) || way || 1; // Which way the finger last went.
     const next = dir > 0 ? stops.findIndex(s => s > at + 0.02) : stops.findLastIndex(s => s < at - 0.02);
     if (next < 0) { walk(dir > 0 ? LAST : 0); return; }
     // Already on the way: a swipe asks for the room after the next one, or for more speed if the walk goes further anyway.
@@ -358,6 +361,8 @@ export function journey() {
     else if (zoomed()) pinned = true;
     else if (!grip?.ours) {
       target = clamp((y - origin) / seg, 0, END);
+      const stop = stops[nearest(target)]; // The page can only be put to whole pixels. The stop is meant exactly.
+      if (Math.abs(target - stop) * seg < 1) target = stop;
       if (time - seen > 90 && !finger) target = settle(target);
     }
 

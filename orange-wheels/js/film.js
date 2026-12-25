@@ -3,10 +3,10 @@
 // Every stretch comes as film twice (reel.js decodes it). The light version is small. It arrives first, and is shown while
 // it is still arriving, so that the walk is never kept waiting. The clip is the same in full quality. Browsers without a
 // decoder get the sketch instead: a few of the frames, as small pictures.
-import { SHOTS, SIZE, MOVES } from './media.js';
+import { SHOTS, SIZE, MOVES, EVERY } from './media.js';
 import { Files } from './files.js';
 import { Moves, GRID } from './moves.js';
-import { Reel } from './reel.js';
+import { Reel, REACH, thinned } from './reel.js';
 import { Painter } from './paint.js';
 import { cut } from './cut.js';
 
@@ -19,7 +19,6 @@ const along = ({ curve: c }, t) => { const x = clamp(t) * (c.length - 1), i = Ma
 const when = ({ curve: c }, y) => { const i = clamp(c.findLastIndex(v => v <= y), 0, c.length - 2); return (i + clamp((y - c[i]) / (c[i + 1] - c[i]))) / (c.length - 1); };
 
 const KINDS = { lite: 'lite.mp4', clip: 'mp4', sketch: 'bin' };
-const REACH = 3;  // How many frames far a picture is moved at most. Any further, and what was hidden behind things is missed.
 const NEAR = 6;   // How many frames from the camera a frame may be and still be shown, where it cannot be moved.
 const FADE = 5;   // How many frames from its stop a photograph begins to show.
 const SLICE = 320; // Rows of a photograph to hand to the graphics chip at a time.
@@ -54,13 +53,13 @@ export class Film {
     this.shots = SHOTS[set].map(info => { const shot = { ...info, start }; start += info.frames; return shot; });
     const list = [{ src: `media/${set}/moves.bin`, size: MOVES[set], kind: 'moves', i: 0, done: bytes => { this.moves = new Moves(bytes, this.shots, GRID[set], SIZE[set]); } }];
     this.shots.forEach((shot, i) => {
-      for (const kind in KINDS) list.push({ src: `media/${set}/${i}.${KINDS[kind]}`, size: shot[kind], kind, i, ...(kind === 'sketch' ? { done: bytes => { shot.pictures = unpack(bytes); } } : { frames: shot.frames }) });
+      for (const kind in KINDS) list.push({ src: `media/${set}/${i}.${KINDS[kind]}`, size: shot[kind], kind, i, ...(kind === 'sketch' ? { done: bytes => { shot.pictures = unpack(bytes); } } : { frames: thinned(shot.frames, EVERY[kind]) }) });
     });
     this.moves = null;
     this.files = new Files(list, f => this.rank(f), f => this.changed(f));
     for (const f of this.files.list) if (f.kind in KINDS) (this.shots[f.i].files ??= {})[f.kind] = f;
-    this.lite = new Reel(this.shots, 'lite', this.redraw);
-    this.clip = new Reel(this.shots, 'clip', this.redraw);
+    this.lite = new Reel(this.shots, 'lite', EVERY.lite, this.redraw);
+    this.clip = new Reel(this.shots, 'clip', EVERY.clip, this.redraw);
     this.shown = this.pasted = this.hung = this.kept = undefined;
     this.painted = false;
     this.held = new Map(); this.half = null; this.misses = 0; this.painter.forget();
@@ -162,29 +161,32 @@ export class Film {
     const settled = rest >= 0 && now - this.since > 250;
     if (rest >= 0 && !settled) { clearTimeout(this.soon); this.soon = setTimeout(this.redraw, 260); }
 
-    // In a hurry, a frame that is a little off beats a switch to the light version.
-    const exact = painter.moves && Boolean(this.moves), strict = exact && this.pace < 120, near = strict ? REACH : NEAR;
-    const off = p => Math.min(...[p.a, p.b].map(q => (q ? Math.abs(q.at - x) : Infinity)));
-    this.clip.aim(x, this.way, this.pace);
-    const seen = this.clip.look(x), good = seen && off(seen) <= near;
-    // The light version is decoded only where the clip has not arrived, or cannot keep up.
-    if (!good || this.clip.late || !this.clip.can(x + 8 * this.way)) this.short = now;
+    // The chip can move a frame to exactly this place from a little way off. Without one, it has to do where it is.
+    const exact = painter.moves && Boolean(this.moves), near = exact ? REACH : NEAR, moving = !still && this.pace > 1;
+    const off = p => (p ? Math.min(...[p.a, p.b].map(q => (q ? Math.abs(q.at - x) : Infinity))) : Infinity);
+    this.clip.aim(x, this.way, this.pace, off(this.lite.look(x)) <= near && this.lite.can(x + 30 * this.way));
+    const seen = this.clip.look(x), kept = this.kept && painter.keeps(this.kept.a.picture) ? this.kept : null;
+    const sharp = [seen, kept].find(p => off(p) <= near);
+    // The light version steps in where the clip has not arrived or cannot keep up. Whenever the camera moves, it stands by.
+    if (!sharp || this.clip.late || this.pace > 30 || !this.clip.can(x + 8 * this.way)) this.short = now;
     if (now - this.short < 500) this.lite.aim(x, this.way, this.pace); else this.lite.idle();
     if (this.lite.off !== this.blind) this.load();
-    const clip = good ? seen : this.kept && off(this.kept) <= near && painter.keeps(this.kept.a.picture) ? this.kept : null;
-    // The clip: the frames for this place, or the last one shown. If neither will do, what is on screen stays for a moment,
-    // and then comes the light version.
-    const last = this.shown && Math.abs(this.shown.x - x), pick = clip ?? (this.shown?.sharp && last < (strict ? 1.5 : 10) && this.clip.can(x) ? null : this.light(x, off) ?? this.rough(shot, y));
+    // Once it had to step in, it stays for a few pictures. Going back and forth would show.
+    const light = this.lite.look(x), last = this.shown && Math.abs(this.shown.x - x);
+    this.steady = sharp ? (this.steady ?? 0) + 1 : 0;
+    const back = this.shown?.sharp || !moving || this.steady > 6 || off(light) > near;
+    const clip = sharp && back ? sharp : null;
+    // If neither will do, what is on screen stays for a moment, and then comes the nearest there is.
+    const wait = !clip && this.shown?.sharp && last < (exact ? 1.5 : 10) && this.clip.can(x) && off(light) > near;
+    const pick = clip ?? (wait ? null : off(light) <= near ? light : [seen, kept, light].find(p => off(p) <= NEAR) ?? this.rough(shot, y)), film = pick && (pick === clip || pick === seen || pick === kept);
     const photo = this.photograph(x, now);
-    if (pick || photo?.v >= 1) this.paint(pick ?? {}, photo, x, exact, pick === clip, last);
+    if (pick || photo?.v >= 1) this.paint(pick ?? {}, photo, x, exact, Boolean(film), last);
     const lost = !this.painted || painter.lost || (!pick && !photo && last > 60);
-    if (settled) this.collect(rest);
+    if (settled) { if (photo?.v >= 1 && pick) painter.ready(pick.a ?? pick.b); this.collect(rest); }
     // As an image over the canvas it only serves until there is film. With a graphics chip it stays till the chip has it.
     const image = rest >= 0 && !painter.has(this.stills[rest]) && (painter.photos ? this.photo.classList.contains('up') : settled);
     this.hang(lost ? Math.round(at) : image ? rest : -1);
   }
-
-  light(x, off) { const seen = this.lite.look(x); return seen && off(seen) <= NEAR ? seen : null; }
 
   // The camera is at x. The picture is made from what was taken nearest to it, on either side (paint.js).
   paint({ a, b }, photo, x, exact, sharp, last) {
@@ -192,8 +194,8 @@ export class Film {
     const { painter } = this, reach = p => clamp(x, p.at - REACH, p.at + REACH);
     // Slowly, both frames count, each the more the nearer it is. In a hurry the nearer one will do.
     let w = a ? 0 : 1, place = a || b ? reach(a ?? b) : x;
-    if (a && b) { const t = x - a.at, near = Math.round(t); w = near + (t - near) * (1 - smooth(120, 200, this.pace)); w = w < 0.02 ? 0 : w > 0.98 ? 1 : w; }
-    if (!exact && (a || b)) place = a && b ? a.at + w : (a ?? b).at;
+    if (a && b) { const t = (x - a.at) / (b.at - a.at), near = Math.round(t); w = near + (t - near) * (1 - smooth(120, 200, this.pace)); w = w < 0.02 ? 0 : w > 0.98 ? 1 : w; }
+    if (!exact && (a || b)) place = a && b ? a.at + w * (b.at - a.at) : (a ?? b).at;
     if (place !== x) {
       // A frame further off than the one on screen would make the walk jump back. So would one that has been passed already.
       if (this.shown && (this.shown.sharp || !sharp) && Math.abs(place - x) > last + 0.5) return;

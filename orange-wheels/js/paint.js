@@ -90,6 +90,8 @@ class Chip {
     return slot;
   }
   keeps(picture) { return this.frames.some(s => s.holds === picture); }
+  // Behind the photograph of a stop: the frame that will be needed first when the camera leaves.
+  ready({ picture }) { if (this.sure && !this.gl.isContextLost()) this.frame(picture); }
   has(photograph) { return this.cards.some(s => s.holds === photograph); }
   // The photographs are large. They are handed over in slices, while the camera rests and before they are needed: all at
   // once would hold everything up for a moment. wanted: those not to be thrown out for it. Says whether it is complete.
@@ -195,6 +197,7 @@ class Plain {
     return true;
   }
   keeps() { return false; }
+  ready() {}
   has() { return false; }
   slice() { return false; }
   forget() {}
@@ -221,6 +224,7 @@ export class Painter {
   get photos() { return this.way.photos; }
   has(photograph) { return !this.lost && this.way.has(photograph); }
   keeps(picture) { return !this.lost && this.way.keeps(picture); }
+  ready(film) { if (!this.lost) this.way.ready(film); }
   slice(...piece) { return !this.lost && this.way.slice(...piece); }
   forget() { this.way.forget(); }
   show(picture) {

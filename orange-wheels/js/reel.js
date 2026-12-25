@@ -8,6 +8,9 @@ const REST = [6, 8];  // Frames ready behind and ahead of a camera at rest. It m
 // The film is meant to look the same as the photographs. Left to themselves, some browsers brighten its shadows.
 const COLOUR = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: false };
 const LEAD = 0.1;     // How far ahead of the camera to decode, in seconds.
+export const REACH = 3; // How many frames far a picture can be moved (paint.js). Any further, and what was hidden behind things is missed.
+const ROOM = 800;     // Milliseconds of every second to count on for decoding.
+const BRISK = 90, GAP = 4; // From so many film frames a second on, so many of every group are left out. The rest is moved over the gap.
 
 // Where every frame lies in an MP4 file, which ones stand alone, and the decoder's settings. null until the header is in.
 export function contents(bytes, got) {
@@ -40,16 +43,22 @@ export function contents(bytes, got) {
   return { at, sizes, key, group, setup, codec: 'avc1.' + [...setup.subarray(1, 4)].map(n => n.toString(16).padStart(2, '0')).join('') };
 }
 
+// How many frames are left of so many if only one in every few is kept, and the last.
+export const thinned = (frames, every) => Math.ceil((frames - 1) / every) + 1;
+
 export class Reel {
-  // parts: the stretches, each with the number its film starts at, how many frames it has, and its files as they come in.
-  // kind: which of the files to decode, the film itself or its light version.
-  constructor(parts, kind, redraw) {
-    this.parts = parts;
+  // shots: the stretches, each with the number its film starts at, how many frames it has, and its files as they come in.
+  // kind: which of the files to decode, the film itself or its light version. That has only one in so many frames, and the
+  // last one of every stretch. In here they are counted 0, 1, 2 ... Outside, a place is always one in the full film.
+  constructor(shots, kind, every, redraw) {
+    let start = 0;
+    this.parts = shots.map(shot => { const part = { shot, start, frames: thinned(shot.frames, every) }; start += part.frames; return part; });
     this.kind = kind;
+    this.every = every;
     this.redraw = redraw;
-    this.last = parts.at(-1).start + parts.at(-1).frames - 1;
-    this.frames = new Map(); // Decoded: number in the film -> frame.
-    this.jobs = new Map();   // With the decoder: job number -> number in the film.
+    this.last = start - 1;
+    this.frames = new Map(); // Decoded: number -> frame.
+    this.jobs = new Map();   // With the decoder: job number -> number.
     this.order = [];         // Wanted, most urgent first.
     this.from = this.to = this.x = 0;
     this.busy = BUSY;
@@ -59,28 +68,40 @@ export class Reel {
     this.off = typeof VideoDecoder === 'undefined';
   }
 
+  // From a place in the full film to one in here, and back.
+  inside(x) {
+    const { shot, start, frames } = this.parts.findLast(p => p.shot.start <= x) ?? this.parts[0], k = x - shot.start, end = shot.frames - 1, whole = (frames - 2) * this.every;
+    return start + (k <= whole ? k / this.every : k <= end ? frames - 2 + (k - whole) / (end - whole) : frames - 1 + k - end);
+  }
+  outside(j) { const { shot, start } = this.part(j); return shot.start + Math.min((j - start) * this.every, shot.frames - 1); }
+
   part(n) { return this.parts.findLast(p => p.start <= n) ?? this.parts[0]; }
-  key(n) { const p = this.part(n), { map } = p.files[this.kind]; return map ? p.start + map.key[n - p.start] : n; }
-  has(n) { const p = this.part(n), { map, got } = p.files[this.kind], j = n - p.start; return Boolean(map) && map.at[j] + map.sizes[j] <= got; }
-  can(n) { return !this.off && this.has(Math.max(0, Math.min(this.last, Math.round(n)))); }
+  file(part) { return part.shot.files[this.kind]; }
+  key(n) { const p = this.part(n), { map } = this.file(p); return map ? p.start + map.key[n - p.start] : n; }
+  has(n) { const p = this.part(n), { map, got } = this.file(p), j = n - p.start; return Boolean(map) && map.at[j] + map.sizes[j] <= got; }
+  can(x) { return !this.off && this.has(Math.max(0, Math.min(this.last, Math.round(this.inside(x))))); }
 
   // The camera is at x, going forward (1) or back (-1) at so many film frames a second. Decode what it is about to meet.
-  aim(x, way, pace) {
+  // helped: there is a lighter version that can stand in. The two share the decoder, so this one then leaves it alone.
+  aim(place, way, speed, helped) {
     if (this.off || document.hidden) return;
-    this.x = x;
+    const x = this.x = this.inside(place), pace = speed / this.every, gap = this.every > 1 ? 0 : GAP;
     this.still = pace === 0;
     const within = j => Math.max(0, Math.min(this.last, j)), n = within(Math.floor(x));
-    // Faster than this device can decode: leave out the end of every group of frames, and start with one that can still be
-    // ready when the camera gets there, rather than chase it.
-    const group = this.part(n).files[this.kind].map?.group ?? 1, share = Math.max(1, Math.ceil(group * Math.min(1, 800 / this.cost / Math.max(pace, 1))));
-    const late = this.late = share < group, skip = late ? Math.round(pace * this.cost * 3 / 1000) : 0;
+    // In a hurry the end of every group of frames is left out, before the decoder gets anywhere near its limit. Later, as much
+    // of it as this device cannot decode. If that is too much to move pictures over, it is late: the lighter version takes over
+    // till the walk slows down. If there is none, start with a frame that can still be ready when the camera gets there.
+    const group = this.file(this.part(n)).map?.group ?? 1, able = Math.max(1, Math.ceil(group * Math.min(1, ROOM / this.cost / Math.max(pace, 1))));
+    const share = pace > BRISK ? Math.max(1, Math.min(able, group - gap)) : able;
+    const late = this.late = able < group - gap - (this.late || !gap ? 0 : 1), skip = late ? Math.round(pace * this.cost * 3 / 1000) : 0;
+    if (late && helped) { this.idle(); return; }
     this.busy = late ? 3 : BUSY;
     const first = within(way > 0 ? n + skip : n + 1 - skip), far = within(n + way * (skip + Math.min(way > 0 ? 16 : 8, 3 + Math.ceil(pace * LEAD))));
-    const spare = SPARE + (late ? Math.min(14, Math.ceil(pace * 0.05)) : 0);
+    const spare = SPARE + (late ? Math.min(14, Math.ceil(pace * 0.05)) : share < group ? REACH : 0);
     this.from = way > 0 ? within(n - spare) : this.key(far);
     this.to = way > 0 ? far : within(n + spare);
     this.order = [];
-    for (let j = first; way > 0 ? j <= far : j >= far; j += way) if (!late || j - this.key(j) < share) this.order.push(j);
+    for (let j = first; way > 0 ? j <= far : j >= far; j += way) if (j - this.key(j) < share) this.order.push(j);
     if (this.still) {
       this.from = within(n - REST[0]); this.to = within(n + REST[1]);
       for (let j = n - 1; j >= this.from; j--) this.order.push(j);
@@ -112,7 +133,7 @@ export class Reel {
   }
 
   send(j) {
-    const part = this.part(j), { map, bytes } = part.files[this.kind], k = j - part.start;
+    const part = this.part(j), { map, bytes } = this.file(part), k = j - part.start;
     if (!this.open(map)) return false;
     try {
       this.decoder.decode(new EncodedVideoChunk({ type: map.key[k] === k ? 'key' : 'delta', timestamp: ++this.job, data: bytes.subarray(map.at[k], map.at[k] + map.sizes[k]) }));
@@ -189,12 +210,17 @@ export class Reel {
     this.frames.clear();
   }
 
-  // What there is to show at x: the frames on either side of it, a and b, one of them if that is all, or else the nearest.
+  // What there is to show at x: the nearest frames on either side of it that can be moved there, a and b, one of them if that
+  // is all, or else the nearest there is.
   look(x) {
-    const n = Math.floor(x), one = j => (this.frames.has(j) ? { picture: this.frames.get(j), at: j } : undefined), a = one(n), b = one(n + 1);
-    if (a || b) return { a, b };
-    let best;
-    for (const j of this.frames.keys()) if (best === undefined || Math.abs(j - x) < Math.abs(best - x)) best = j;
-    return best === undefined ? null : { a: one(best) };
+    let a, b, best;
+    const at = new Map([...this.frames.keys()].map(j => [j, this.outside(j)]));
+    for (const [j, y] of at) {
+      if (y <= x && x - y <= REACH && !(at.get(a) > y)) a = j;
+      if (y > x && y - x <= REACH && !(at.get(b) < y)) b = j;
+      if (best === undefined || Math.abs(y - x) < Math.abs(at.get(best) - x)) best = j;
+    }
+    const one = j => (j === undefined ? undefined : { picture: this.frames.get(j), at: at.get(j) });
+    return best === undefined ? null : a === undefined && b === undefined ? { a: one(best) } : { a: one(a), b: one(b) };
   }
 }

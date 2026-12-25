@@ -12,8 +12,8 @@ There is no build step and nothing to install. Serve the folder and open it:
     python3 -m http.server 8000 --directory orange-wheels
 
 Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`. Any
-static host will do. The whole site is about 68 MB, nearly all of it film. A visitor loads one set, wide (about 29 MB)
-or tall for phones (about 25 MB), two files at a time, starting with the ones nearest to where they are. The walk can
+static host will do. The whole site is about 66 MB, nearly all of it film. A visitor loads one set, wide (about 28 MB)
+or tall for phones (about 24 MB), two files at a time, starting with the ones nearest to where they are. The walk can
 start after about the first 0.5 MB.
 
 ## How the walk works
@@ -21,14 +21,16 @@ start after about the first 0.5 MB.
 The walk is seven stretches of film, one from each stop to the next. Each stretch ends on the exact frame the next one
 starts with, so together they are one unbroken shot. Every stretch comes twice:
 
-- `N.lite.mp4`, the light version: 640 x 360 or 360 x 640, some 400 KB. It loads first, for all stretches, and is shown
-  while it is still arriving, so the walk moves almost from the start.
+- `N.lite.mp4`, the light version: every third frame, 640 x 360 or 360 x 640, some 250 KB. It loads first, for all
+  stretches, and is shown while it is still arriving, so the walk moves almost from the start.
 - `N.mp4`, the clip: 1920 x 1080 for `wide` and 810 x 1440 for `tall`. It takes over as it arrives.
 
 `js/reel.js` takes the frames out of either file and has them decoded one by one (WebCodecs). The camera is nearly always
 somewhere between two frames, so `js/paint.js` has the graphics chip (WebGL) make the picture for exactly that place, by
-moving the pixels of the frames on either side. How they move is in `moves.bin`, one small file for each set. On a slow
-device it draws fewer pixels. Without a graphics chip, one frame melts into the next instead.
+moving the pixels of the frames on either side. How they move is in `moves.bin`, one small file for each set. That works
+up to three frames away, so in a fast walk some frames of the clip are left out, before the decoder gets near its limit.
+Where it cannot keep up all the same, the light version takes over until the walk slows down. On a slow device the chip
+draws fewer pixels. Without a graphics chip, one frame melts into the next instead.
 
 Browsers without WebCodecs (Safari before 16.4 and Firefox before 130) get the sketch, `N.bin`, and nothing else: every
 third frame, small, as pictures.
@@ -93,9 +95,10 @@ one film. There must be no B-frames:
 
     ffmpeg -i shot.mov -an -c:v libx264 -crf 25 -preset slow -g 10 -keyint_min 10 -sc_threshold 0 -bf 0 -refs 3 -pix_fmt yuv420p -movflags +faststart media/wide/3.mp4
 
-The more evenly the picture moves from frame to frame, the smoother a slow scroll looks. Make the light version from it:
+The more evenly the picture moves from frame to frame, the smoother a slow scroll looks. Make the light version from it.
+It has every third frame (`EVERY` in `js/media.js`) and the last one, here number 293 of a clip of 294:
 
-    ffmpeg -i media/wide/3.mp4 -an -vf scale=640:360:flags=lanczos -c:v libx264 -crf 30 -preset veryslow -g 20 -keyint_min 20 -sc_threshold 0 -bf 0 -refs 3 -pix_fmt yuv420p -movflags +faststart media/wide/3.lite.mp4
+    ffmpeg -i media/wide/3.mp4 -an -vf "select='not(mod(n,3))+eq(n,293)',setpts=N/30/TB,scale=640:360:flags=lanczos" -r 30 -c:v libx264 -crf 30 -preset veryslow -g 12 -keyint_min 12 -sc_threshold 0 -bf 0 -refs 2 -pix_fmt yuv420p -movflags +faststart media/wide/3.lite.mp4
 
 The sketch, `3.bin`, is every third frame as a WebP picture, 624 pixels wide (378 for `tall`): the number of frames, then
 the length of each in bytes (both as 32-bit little-endian integers), then the frames one after another.
