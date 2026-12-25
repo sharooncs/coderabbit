@@ -325,8 +325,10 @@ export class Film {
     const { cutter } = this;
     if (!cutter) return cut(src, top, SLICE);
     return new Promise((done, fail) => {
-      cutter.onmessage = ({ data }) => (data ? done(data) : fail(new Error('no slice')));
-      cutter.onerror = e => { e.preventDefault(); this.cutter = null; cut(src, top, SLICE).then(done, fail); }; // It was not let in.
+      // Some browsers do not let it in, or let it in but not at the photographs. Then the page does the work itself.
+      const instead = () => { cutter.terminate(); this.cutter = null; cut(src, top, SLICE).then(done, fail); };
+      cutter.onmessage = ({ data }) => (data ? done(data) : instead());
+      cutter.onerror = e => { e.preventDefault(); instead(); };
       cutter.postMessage({ src, top, rows: SLICE });
     });
   }
