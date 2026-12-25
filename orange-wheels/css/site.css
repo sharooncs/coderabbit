@@ -91,7 +91,7 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 .view { display: none; }
 .film-on .view { display: block; position: absolute; inset: 0; transform: scale(1.02); } /* A little to spare, to lean into. */
 .film-on .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: opacity; }
-.film-on #canvas { transition: opacity .3s; } /* Until the first picture is in, a tiny copy of the shopfront stands behind it. */
+/* Until the first picture is in, a tiny copy of the shopfront stands behind the canvas. */
 .film-on #canvas.painted { opacity: 1; }
 .film-on #photo { transition: none; } /* It goes at once. Fading out over a picture that has begun to move would show both. */
 .film-on #photo.up { opacity: 1; transition: opacity .6s; }

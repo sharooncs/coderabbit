@@ -178,12 +178,12 @@ export class Reel {
     this.frames.clear();
   }
 
-  // What to show at x: the frames on either side of it, n and n + 1, one of them if that is all, or else the nearest there is.
+  // What there is to show at x: the frames on either side of it, a and b, one of them if that is all, or else the nearest.
   look(x) {
-    const n = Math.floor(x), a = this.frames.get(n), b = this.frames.get(n + 1);
-    if (a || b) return { a, b, n, t: x - n };
+    const n = Math.floor(x), one = j => (this.frames.has(j) ? { picture: this.frames.get(j), at: j } : undefined), a = one(n), b = one(n + 1);
+    if (a || b) return { a, b };
     let best;
     for (const j of this.frames.keys()) if (best === undefined || Math.abs(j - x) < Math.abs(best - x)) best = j;
-    return best === undefined ? null : { a: this.frames.get(best), n: best, t: 0 };
+    return best === undefined ? null : { a: one(best) };
   }
 }

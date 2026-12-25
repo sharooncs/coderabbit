@@ -21,7 +21,10 @@ export function journey() {
   calm.addEventListener('change', () => location.reload());
   // Only if it stays that way, and not for an address bar sliding in and out.
   const small = tiny.matches;
-  tiny.addEventListener('change', () => setTimeout(() => { if (!calm.matches && tiny.matches !== small && (!touch || innerWidth !== width || self !== top)) location.reload(); }, 250));
+  tiny.addEventListener('change', () => {
+    const before = width; // measure() will have noted the new one by then.
+    setTimeout(() => { if (!calm.matches && tiny.matches !== small && (!touch || innerWidth !== before || self !== top)) location.reload(); }, 250);
+  });
   if (calm.matches || tiny.matches) { root.classList.remove('soon'); return; } // The rooms stay a plain page of photographs.
 
   const box = $('film'), screen = $('screen'), shade = $('shade'), menu = $('top'), load = $('load');
@@ -100,14 +103,15 @@ export function journey() {
     }
     const ease = (v, w, T, t) => v * t + (w - v) * T * ((t / T) ** 3 - (t / T) ** 4 / 2); // The way covered while going from speed v to w.
     let t = 0;
-    drive = dt => {
+    joined = far > now * 0.12; // Too close to halt in time: the soft spring in tick() catches the camera.
+    drive = !joined ? () => ({ p: stops[i], done: true }) : dt => {
       t += dt;
       const a = Math.min(t, up), b = clamp(t - up, 0, level), c = clamp(t - up - level, 0, down);
       const p = (up && ease(now, top, up, a)) + top * b + ease(top, 0, down, c);
       return t >= up + level + down ? { p: stops[i], done: true } : { p: from + way * Math.min(p, far) };
     };
     drive.again = () => walk(i);
-    rush = Math.abs(i - inRooms(from)) > 1.2; bound = i; arrived = 0; joined = true;
+    rush = Math.abs(i - inRooms(from)) > 1.2; bound = i; arrived = 0;
     if (touch && scrollY > pageY(END)) scrollTo(0, pageY(END)); // The page stays put meanwhile, so all of the film must be in view.
     put = scrollY;
     wake();
@@ -146,8 +150,8 @@ export function journey() {
   }
   const hand = () => { touched = performance.now(); stop(); };
   for (const e of ['wheel', 'touchmove']) addEventListener(e, hand, { passive: true });
-  addEventListener('touchstart', e => { if (!e.target.closest?.('#stop')) { finger = true; hand(); } }, { passive: true });
-  for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { finger = ev.touches.length > 0; touched = performance.now(); later(); }, { passive: true });
+  addEventListener('touchstart', e => { film.finger = true; if (!e.target.closest?.('#stop')) { finger = true; hand(); } }, { passive: true });
+  for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { film.finger = finger = ev.touches.length > 0; touched = performance.now(); later(); }, { passive: true });
   addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) hand(); });
   const later = () => { clearTimeout(idle); idle = setTimeout(carryOn, touch ? 100 : 170); };
   let glide = 0, seen = 0; // How fast the page is still gliding after a swipe, in strides a second.
@@ -279,7 +283,7 @@ export function journey() {
         const give = 0.13, k = 2 * dt / give, e = 1 / (1 + k + 0.48 * k * k + 0.235 * k * k * k), most = (0.5 + far * 0.8) * give;
         const d = clamp(-gap, -most, most), step = (d + (speed + 2 / give * d) * dt) * e - d;
         at = Math.abs(step) >= far && step * gap > 0 ? target : at + step;
-        if (drive && Math.abs(target - at) < 0.01) joined = true;
+        if (drive && Math.abs(target - at) < 0.0006 && Math.abs(speed) < 0.05) joined = true;
       }
     }
     if (Math.abs(target - at) < 0.0004 && Math.abs(speed) < 0.05) at = target;
@@ -336,6 +340,7 @@ export function journey() {
     if (moved) touched = 0;
     put = scrollY; // So that a walk carries on through a turn of the phone.
     film.use(tall.matches ? 'tall' : 'wide');
+    film.fit(screen.offsetWidth, screen.offsetHeight);
     wake();
   }
 

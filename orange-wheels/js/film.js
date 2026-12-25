@@ -15,10 +15,14 @@ const along = ({ curve: c }, t) => { const x = clamp(t) * (c.length - 1), i = Ma
 const when = ({ curve: c }, y) => { const i = clamp(c.findLastIndex(v => v <= y), 0, c.length - 2); return (i + clamp((y - c[i]) / (c[i + 1] - c[i]))) / (c.length - 1); };
 
 const KINDS = ['sketch', 'clip'];
+const REACH = 3;  // How many frames far a picture is moved at most. Any further, and what was hidden behind things is missed.
+const NEAR = 6;   // How many frames from the camera a frame may be and still be shown, where it cannot be moved.
+const FADE = 5;   // How many frames from its stop a photograph begins to show.
+const SLICE = 320; // Rows of a photograph to hand to the graphics chip at a time.
 
 export class Film {
   constructor({ canvas, photo }, stills, { redraw, progress, begin }) {
-    this.painter = new Painter(canvas, redraw);
+    this.painter = new Painter(canvas, () => { this.pasted = undefined; redraw(); });
     this.photo = photo; // The full-size photograph of a stop, laid over the film while the camera rests there.
     this.stills = stills;
     this.redraw = redraw;
@@ -46,9 +50,10 @@ export class Film {
       return shot;
     });
     this.reel = new Reel(this.shots, this.redraw);
-    this.shown = this.pasted = this.hung = undefined;
+    this.shown = this.pasted = this.hung = this.kept = undefined;
     this.painted = false;
-    this.travels = new Map();
+    this.travels = new Map(); this.sums = [];
+    this.held = new Map(); this.half = null; this.painter.forget();
     this.load();
   }
 
@@ -72,7 +77,9 @@ export class Film {
   retry() { for (const s of this.shots) for (const k of KINDS) if (s.files[k].state === 'failed') Object.assign(s.files[k], { state: 'idle', tries: 0 }); this.load(); }
 
   async fetchFile({ file, kind, shot }) {
-    const { signal } = file.stop = new AbortController(), again = file.tries > 0;
+    const { signal } = file.stop = new AbortController(), again = file.tries > 0, whole = shot[kind];
+    // The browser may have kept a file from before the film was changed. The next try gets past that, and then has the say.
+    const fits = size => { if (size !== whole && !again) throw new Error(`${file.src}: ${size} bytes instead of ${whole}`); };
     file.state = 'loading';
     try {
       const res = await fetch(file.src, { signal, cache: again ? 'reload' : 'default', headers: file.got ? { range: `bytes=${file.got}-` } : {} });
@@ -81,6 +88,7 @@ export class Film {
       if (res.status !== 206 || !res.headers.get('content-range')?.startsWith(`bytes ${file.got}-`)) { // From the start.
         file.got = 0;
         file.size = Number(res.headers.get('content-length')) || 0;
+        if (file.size && !res.headers.get('content-encoding')) fits(file.size);
         file.bytes = new Uint8Array(file.size || 4e6);
       }
       const reader = res.body.getReader();
@@ -99,8 +107,7 @@ export class Film {
         }
         this.progress();
       }
-      // The browser may have kept this file from before the film was changed. The next try gets past that.
-      if (kind === 'sketch' && file.got !== shot.sketch && !again) throw new Error(`${file.src}: ${file.got} bytes instead of ${shot.sketch}`);
+      fits(file.got);
       if (kind === 'sketch') { Object.assign(file, unpack(file.bytes.subarray(0, file.got))); file.bytes = null; }
       else if (!file.map) throw new Error(`${file.src}: not a clip`);
       file.state = 'ready';
@@ -136,7 +143,7 @@ export class Film {
       if (Math.abs(j - n) > 8) { b?.close(); made.delete(j); }
       else if (b && (best === undefined || Math.abs(j - x) < Math.abs(best - x))) best = j;
     }
-    return best === undefined ? null : { a: made.get(best), n: shot.start + best / (list.length - 1) * (shot.frames - 1), t: 0 };
+    return best === undefined ? null : { a: { picture: made.get(best), at: shot.start + best / (list.length - 1) * (shot.frames - 1) } };
   }
   fold(shot) { shot.bitmaps?.forEach(b => b?.close()); shot.bitmaps = null; }
 
@@ -153,73 +160,156 @@ export class Film {
     return Boolean(sketch.frames) || this.reel.can(x) || (sketch.state === 'failed' && clip.state !== 'loading');
   }
 
+  // Where the camera is: in which stretch, how far through its film, and at which frame of the whole film.
   stretch(at) {
-    const i = clamp(Math.floor(at), 0, this.shots.length - 1), shot = this.shots[i], y = along(shot, at - i);
-    return { i, shot, y, x: shot.start + y * (shot.frames - 1) };
+    const i = clamp(Math.floor(at), 0, this.shots.length - 1), shot = this.shots[i], last = shot.frames - 1, far = along(shot, at - i) * last, path = this.path(shot);
+    let k = far;
+    if (path) {
+      let n = Math.min(Math.floor(far), last - 1);
+      while (n > 0 && path[n] > far) n--;
+      while (n < last - 1 && path[n + 1] <= far) n++;
+      k = n + clamp((far - path[n]) / (path[n + 1] - path[n]));
+    }
+    return { i, shot, y: k / last, x: shot.start + k };
   }
   // The nearest place where a single frame of the film is exact, so that a camera at rest shows a clean picture.
   settle(at) {
-    const { i, shot, y } = this.stretch(at);
-    return i + when(shot, Math.round(y * (shot.frames - 1)) / (shot.frames - 1));
+    const { i, shot, y } = this.stretch(at), last = shot.frames - 1, k = Math.round(y * last);
+    return i + when(shot, (this.path(shot)?.[k] ?? k) / last);
+  }
+  // How far along each frame really lies. The steps from one to the next are a little uneven. Taken as even, they would show
+  // as a tremble in a slow walk. Only against the steps around them: how the pace changes over a longer way is right as it is.
+  path(shot) {
+    const { moves } = shot.files.sketch, many = GRID[this.set][0] * GRID[this.set][1] * 2, steps = shot.frames - 1;
+    if (!moves || shot.path) return shot.path;
+    const sizes = Array.from({ length: steps }, (_, n) => {
+      const all = [];
+      for (let i = n * many; i < (n + 1) * many; i += 2) all.push(Math.hypot(moves[i] ** 2, moves[i + 1] ** 2)); // They are stored as roots.
+      return all.sort((a, b) => a - b)[all.length >> 1];
+    });
+    const path = new Float64Array(steps + 1);
+    for (let n = 0; n < steps; n++) {
+      const near = sizes.slice(Math.max(0, n - 4), n + 5), usual = near.reduce((a, b) => a + b) / near.length;
+      path[n + 1] = path[n] + (usual > 4 ? clamp(sizes[n] / usual, 0.5, 2) : 1);
+    }
+    return (shot.path = path.map(v => v * steps / path[steps]));
   }
 
   // ---- drawing
+  // The size of the window, in CSS pixels.
+  fit(width, height) { if (width !== this.view?.[0] || height !== this.view[1]) { this.view = [width, height]; this.pasted = undefined; this.redraw(); } }
+
   // rest: the stop the camera is standing still at, or -1. still: it is not moving, wherever it is.
   draw(at, rest, still) {
-    const { i, shot, y, x } = this.stretch(at), now = performance.now(), dt = clamp((now - (this.time ?? now)) / 1000, 0.004, 0.1);
+    const { painter, reel } = this, { i, shot, y, x } = this.stretch(at), now = performance.now(), gone = now - (this.time ?? now), dt = clamp(gone / 1000, 0.004, 0.1);
     if (this.at === undefined || Math.floor(this.at) !== i) { this.at = at; this.shots.forEach((s, k) => { if (Math.abs(k - i) > 1) this.fold(s); }); this.load(); }
     this.at = at; this.time = now;
     const moved = x - (this.x ?? x);
     this.x = x;
     if (Math.abs(moved) > 0.001) this.way = Math.sign(moved);
+    if (this.pace && !still && gone < 200) painter.pace(gone);
     // Standing still, or put somewhere else at once, there is no pace to decode ahead for.
     if (still || Math.abs(moved) > 150) this.pace = 0;
     else this.pace += (Math.abs(moved) / dt - this.pace) * 0.35;
-
-    this.reel.aim(x, this.way, this.pace);
-    const off = p => Math.abs((p.b && !p.a ? p.n + 1 : p.n) + (p.a && p.b ? p.t : 0) - x), found = this.reel.look(x), clip = found && off(found) <= 6 ? found : null;
-    // The clip. If it has nothing for this place, what is on screen will do for a moment, and then the sketch.
-    const last = this.shown && Math.abs(this.shown.x - x), pick = clip ?? (this.shown?.sharp && last < 10 && this.reel.can(x) ? null : this.rough(shot, y));
-    if (pick) this.paint(pick, x, pick === clip, last);
-    const lost = !this.painted || (!pick && last > 60);
-    // The photograph comes once the camera has stood still for a moment, and goes before it moves.
     if (rest < 0) this.since = undefined; else this.since ??= now;
     const settled = rest >= 0 && now - this.since > 250;
     if (rest >= 0 && !settled) { clearTimeout(this.soon); this.soon = setTimeout(this.redraw, 260); }
-    this.hang(lost ? Math.round(at) : settled ? rest : -1);
+
+    reel.aim(x, this.way, this.pace);
+    const exact = painter.moves && Boolean(shot.files.sketch.moves), near = exact ? REACH : NEAR;
+    const off = p => Math.min(...[p.a, p.b].map(q => (q ? Math.abs(q.at - x) : Infinity)));
+    const found = [reel.look(x), this.kept].find(p => p && off(p) <= near), clip = found && (found !== this.kept || painter.keeps(found.a.picture)) ? found : null;
+    // The clip: the frames for this place, or the last one shown. If neither will do, what is on screen stays for a moment,
+    // and then comes the sketch.
+    const last = this.shown && Math.abs(this.shown.x - x), pick = clip ?? (this.shown?.sharp && last < (exact ? 1.5 : 10) && reel.can(x) ? null : this.rough(shot, y));
+    const photo = this.photograph(x, now);
+    if (pick || photo?.v >= 1) this.paint(pick ?? {}, photo, x, exact, pick === clip, last);
+    const lost = !this.painted || painter.lost || (!pick && !photo && last > 60);
+    if (settled) this.collect(rest);
+    this.hang(lost ? Math.round(at) : settled && !painter.has(this.stills[rest]) ? rest : -1);
   }
 
-  // The camera is at x. The picture is made from the film frames on either side of it (paint.js).
-  paint({ a, b, n, t }, x, sharp, last) {
-    const { painter } = this, travel = sharp && painter.moves ? this.travel(n) : null;
+  // The camera is at x. The picture is made from what was taken nearest to it, on either side (paint.js).
+  paint({ a, b }, photo, x, exact, sharp, last) {
+    if (!this.view) return;
+    const { painter } = this, reach = p => clamp(x, p.at - REACH, p.at + REACH);
     // Slowly, both frames count, each the more the nearer it is. In a hurry the nearer one will do.
-    let w = !a ? 1 : !b ? 0 : t;
-    if (a && b) { w = Math.round(t) + (t - Math.round(t)) * (1 - smooth(120, 200, this.pace)); w = w < 0.02 ? 0 : w > 0.98 ? 1 : w; }
-    if (travel) x = n + t; else { x = n + w; t = w; }
-    // A frame further off than the one on screen would make the walk jump back. So would one that has been passed already.
-    if (this.shown && (this.shown.sharp || !sharp) && Math.abs(x - this.x) > last + 0.5) return;
-    if (this.shown && this.pace && last < 4 && (x - this.shown.x) * this.way < -0.5) return;
-    this.shown = { x, sharp };
-    const now = this.pasted;
-    if (now && now.a === a && now.b === b && Math.abs(now.w - w) < 0.01 && Math.abs(now.t - t) < 0.004) return;
-    if (painter.show(a, b, t, w, travel, GRID[this.set], SIZE[this.set])) { this.pasted = { a, b, t, w }; this.painted = true; }
+    let w = a ? 0 : 1, place = a || b ? reach(a ?? b) : x;
+    if (a && b) { const t = x - a.at, near = Math.round(t); w = near + (t - near) * (1 - smooth(120, 200, this.pace)); w = w < 0.02 ? 0 : w > 0.98 ? 1 : w; }
+    if (!exact && (a || b)) place = a && b ? a.at + w : (a ?? b).at;
+    if (place !== x) {
+      // A frame further off than the one on screen would make the walk jump back. So would one that has been passed already.
+      if (this.shown && (this.shown.sharp || !sharp) && Math.abs(place - x) > last + 0.5) return;
+      if (this.shown && this.pace && last < 4 && (place - this.shown.x) * this.way < -0.5) return;
+    }
+    this.shown = { x: place, sharp };
+    const v = photo?.v ?? 0, old = this.pasted;
+    if (old && old.a === a?.picture && old.b === b?.picture && Math.abs(old.w - w) < 0.01 && Math.abs(old.x - place) < 0.004 && Math.abs(old.v - v) < 0.004) return;
+    const seen = (p, to, k) => ({ picture: p.picture, moved: this.carry(p.at, exact ? to : p.at, k) });
+    if (painter.show({ a: a && seen(a, reach(a), 0), b: b && seen(b, reach(b), 1), w, photo: photo && seen(photo, x, 2), v, grid: GRID[this.set], film: SIZE[this.set], view: this.view })) {
+      this.pasted = { a: a?.picture, b: b?.picture, w, x: place, v }; this.painted = true;
+      if (sharp && v < 1) this.kept = { a: w > 0.5 ? b : a };
+    }
   }
 
-  // Where every part of the picture goes from frame n to the next, in fractions of its size. Between two stretches: nowhere.
+  // How far every part of the picture has moved between two places of the film, in fractions of its size.
+  carry(from, to, k) {
+    const [cols, rows] = GRID[this.set], sum = this.sums[k] ??= new Float32Array(cols * rows * 2), low = Math.min(from, to), high = Math.max(from, to), way = Math.sign(to - from);
+    sum.fill(0);
+    for (let n = Math.floor(low); n < high; n++) {
+      const step = this.travel(n), part = way * (Math.min(n + 1, high) - Math.max(n, low));
+      if (step) for (let i = 0; i < sum.length; i++) sum[i] += part * step[i];
+    }
+    return sum;
+  }
+  // The same from frame n to the next. Between two stretches: nowhere.
   travel(n) {
     let made = this.travels.get(n);
     if (made === undefined) {
-      const shot = this.shots.findLast(s => s.start <= n), { moves } = shot.files.sketch, [cols, rows] = GRID[this.set], [width, height] = SIZE[this.set], many = cols * rows * 2, from = (n - shot.start) * many;
-      if (!moves) return null;
-      made = new Float32Array(many);
-      if (n - shot.start < shot.frames - 1) for (let i = 0; i < many; i++) { const v = moves[from + i] / 127; made[i] = v * Math.abs(v) * (i % 2 ? 0.1 * width / height : 0.1); }
-      if (this.travels.size > 40) this.travels.clear();
+      const shot = this.shots.findLast(s => s.start <= n), moves = shot?.files.sketch.moves, k = n - shot?.start, [cols, rows] = GRID[this.set], [width, height] = SIZE[this.set], many = cols * rows * 2;
+      if (!moves || k >= shot.frames - 1) return null;
+      made = Float32Array.from(moves.subarray(k * many, (k + 1) * many), (m, i) => m * Math.abs(m) / 16129 * (i % 2 ? 0.1 * width / height : 0.1));
+      if (this.travels.size > 80) this.travels.clear();
       this.travels.set(n, made);
     }
     return made;
   }
 
-  // The photograph of the stop the camera rests at is unpacked and fades in while nothing moves.
+  // ---- the photographs of the stops, sharper than any film
+  place(stop) { return stop < this.shots.length ? this.shots[stop].start : this.reel.last; }
+  // The one the camera is close to, if the chip holds it, and how much of it to show. It comes and goes with the distance
+  // and moves along with the film, so that arriving and leaving is all one movement.
+  photograph(x, now) {
+    const { i, shot, y } = this.stretch(this.at), stop = y < 0.5 ? i : i + 1, far = Math.min(y, 1 - y) * (shot.frames - 1), picture = this.stills[stop];
+    if (far > FADE || !this.painter.has(picture)) return null;
+    const rise = clamp((now - this.held.get(picture)) / 500);
+    if (rise < 1) this.redraw();
+    const v = (1 - smooth(0, FADE, far)) * (1 - smooth(60, 160, this.pace)) * rise;
+    return v > 0.004 ? { picture, at: this.place(stop), v: v > 0.996 ? 1 : v } : null;
+  }
+  // While the camera rests and no finger is about to move it, the chip is handed the photograph of this stop and those on
+  // either side, slice by slice.
+  collect(rest) {
+    const { painter, set } = this;
+    if (!painter.moves || painter.lost || this.busy || this.finger) return;
+    const wanted = [rest, rest + this.way, rest - this.way].map(k => this.stills[k]).filter(Boolean);
+    const next = wanted.find(p => !painter.has(p) && p.complete && p.naturalWidth && (p.naturalWidth > p.naturalHeight) === (set === 'wide'));
+    if (!next) return;
+    if (this.half?.of !== next) this.half = { of: next, top: 0 };
+    const { half } = this, height = Math.min(SLICE, next.naturalHeight - half.top);
+    this.busy = true;
+    (half.top ? Promise.resolve() : next.decode()).then(() => createImageBitmap(next, 0, half.top, next.naturalWidth, height)).then(piece => {
+      if (this.half === half && this.since !== undefined && !this.finger) { // Otherwise the camera is off again: another time.
+        const whole = painter.slice(next, piece, half.top, wanted);
+        half.top += height;
+        if (whole) this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity);
+        if (whole || half.top >= next.naturalHeight) this.half = null;
+      }
+      piece.close();
+      setTimeout(() => { this.busy = false; this.redraw(); }, 24);
+    }).catch(() => { this.half = null; setTimeout(() => { this.busy = false; }, 1000); });
+  }
+  // The same as an image laid over the canvas: before there is any film, and where there is no graphics chip.
   hang(stop) {
     const { photo } = this, src = stop >= 0 ? this.stills[stop].currentSrc : '';
     if (src && src !== this.hung) {

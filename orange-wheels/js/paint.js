@@ -1,42 +1,52 @@
-// Puts the film on the canvas. The camera is nearly always somewhere between two frames of the film. The graphics chip
-// makes the picture for exactly that place, by moving the pixels of the frames on either side the way they travel from
-// one to the other. Laying the two over each other instead shows everything double, which looks like stutter at a slow
-// pace. That is what is left where there is no graphics chip to ask.
+// Puts the picture on the canvas. Everything it is made of, frames of the film, frames of the sketch and the photograph of
+// a stop, is a picture taken from one place of the walk. The camera is nearly always somewhere in between. The graphics
+// chip moves every part of a picture to where it is seen from the camera, and lays the pictures over each other there.
 export const GRID = { wide: [16, 9], tall: [9, 16] }; // How finely the movement is known: so many places across and down.
+const MOST = 3.2e6;   // Pixels to draw at most. More cannot be seen, and costs a phone its breath.
+const CARDS = 3;      // Photographs the chip holds: the stop the camera is at and the ones on either side.
 
 const VERTEX = `#version 300 es
+uniform vec2 crop;
 out vec2 p;
-void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); p = vec2(q.x, 1. - q.y) * 2. - vec2(0., 1.); gl_Position = vec4(q * 4. - 1., 0., 1.); }`;
+void main() {
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; // One triangle, larger than the canvas.
+  p = .5 + vec2(q.x, -q.y) * .5 * crop;
+  gl_Position = vec4(q, 0., 1.);
+}`;
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D a, b, moves;
-uniform float t, w; // How far the camera is from a to b, and how much b counts.
-uniform vec2 size;
+uniform sampler2D a, b, card, film, photo; // The last two: how far each part has moved, for a and b, and for the photograph.
+uniform float w, v;                        // How much b counts, and the photograph.
 in vec2 p;
 out vec4 color;
 // A sharper way to read between pixels (Catmull-Rom), so that a picture on the move is as crisp as one at rest.
 vec3 read(sampler2D s, vec2 at) {
-  vec2 q = at * size, c = floor(q - .5) + .5, f = q - c;
+  vec2 size = vec2(textureSize(s, 0)), q = at * size, c = floor(q - .5) + .5, f = q - c;
   vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
   vec2 m = w1 + w2, l = (c - 1.) / size, h = (c + 2.) / size, k = (c + w2 / m) / size;
   vec4 sum = vec4(texture(s, vec2(k.x, l.y)).rgb, 1.) * m.x * w0.y + vec4(texture(s, vec2(l.x, k.y)).rgb, 1.) * w0.x * m.y
     + vec4(texture(s, k).rgb, 1.) * m.x * m.y + vec4(texture(s, vec2(h.x, k.y)).rgb, 1.) * w3.x * m.y + vec4(texture(s, vec2(k.x, h.y)).rgb, 1.) * m.x * w3.y;
   return clamp(sum.rgb / sum.a, 0., 1.);
 }
+bool within(vec2 at) { return all(equal(at, clamp(at, 0., 1.))); }
 void main() {
-  vec2 d = texture(moves, p).rg, pa = p - d * t, pb = p + d * (1. - t);
-  float v = w;
-  if (w > 0. && w < 1.) { // At the edges only one of the two may have this part of the picture.
-    bool ia = all(equal(pa, clamp(pa, 0., 1.))), ib = all(equal(pb, clamp(pb, 0., 1.)));
-    if (ia != ib) v = ib ? 1. : 0.;
+  vec3 c = vec3(0.);
+  if (v < 1.) {
+    vec4 d = texture(film, p);
+    vec2 pa = p - d.rg, pb = p - d.ba;
+    float u = w;
+    if (w > 0. && w < 1. && within(pa) != within(pb)) u = within(pb) ? 1. : 0.; // Near an edge, one may not have this part.
+    c = u <= 0. ? read(a, pa) : u >= 1. ? read(b, pb) : mix(read(a, pa), read(b, pb), u);
   }
-  color = vec4(v <= 0. ? read(a, pa) : v >= 1. ? read(b, pb) : mix(read(a, pa), read(b, pb), v), 1.);
+  if (v > 0.) c = mix(c, texture(card, p - texture(photo, p).rg).rgb, v);
+  color = vec4(c, 1.);
 }`;
 
 class Chip {
   moves = true;
+  quality = 1;
   constructor(canvas) {
-    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true });
     const name = gl?.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
     if (!gl || /swiftshader|llvmpipe|software|basic render/i.test(name)) throw new Error('no graphics chip');
     this.canvas = canvas;
@@ -51,58 +61,105 @@ class Chip {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'no program');
     gl.useProgram(program);
-    this.at = Object.fromEntries(['a', 'b', 'moves', 't', 'w', 'size'].map(n => [n, gl.getUniformLocation(program, n)]));
-    this.slots = [0, 1, 2].map(unit => {
-      const texture = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, texture);
+    this.at = Object.fromEntries(['a', 'b', 'card', 'film', 'photo', 'w', 'v', 'crop'].map(n => [n, gl.getUniformLocation(program, n)]));
+    let unit = 0;
+    const slot = () => {
+      const texture = gl.createTexture(), made = { unit, texture, holds: null };
+      gl.activeTexture(gl.TEXTURE0 + unit++); gl.bindTexture(gl.TEXTURE_2D, texture);
       for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
       for (const size of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, size, gl.LINEAR);
-      return { unit, holds: null };
-    });
-    gl.uniform1i(this.at.moves, 2);
-    this.last = null;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      return made;
+    };
+    this.film = slot(); this.photo = slot();
+    this.frames = [slot(), slot()];
+    this.cards = Array.from({ length: CARDS }, slot);
+    gl.uniform1i(this.at.film, this.film.unit); gl.uniform1i(this.at.photo, this.photo.unit);
+    this.sure = false;
+  }
+  fill(slot, picture) {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0 + slot.unit);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    slot.holds = picture;
   }
   // A frame stays with the chip until another needs its place, so that each is handed over once.
-  place(frame, spare) {
-    const { gl } = this, slot = this.slots.slice(0, 2).find(s => s.holds === frame) ?? this.slots.slice(0, 2).find(s => s !== spare && s.holds !== this.keep) ?? this.slots.slice(0, 2).find(s => s !== spare);
-    if (slot.holds !== frame) {
-      gl.activeTexture(gl.TEXTURE0 + slot.unit);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-      slot.holds = frame;
-    }
+  frame(picture, busy) {
+    const slot = this.frames.find(s => s.holds === picture) ?? this.frames.find(s => s !== busy && s.holds !== this.next) ?? this.frames.find(s => s !== busy);
+    if (slot.holds !== picture) this.fill(slot, picture);
     return slot;
   }
-  // a and b: the frames on either side. t: where between them. w: how much b counts. travel: where every part goes.
-  show(a, b, t, w, travel, [cols, rows], [width, height]) {
-    const { gl, canvas, at } = this;
-    if (gl.isContextLost()) return false;
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); }
-    const first = w < 1 ? a : b;
-    this.keep = w > 0 && w < 1 ? b : null;
-    const one = this.place(first), two = this.keep ? this.place(b, one) : one;
-    gl.uniform1i(at.a, one.unit); gl.uniform1i(at.b, two.unit);
-    const slot = this.slots[2], still = !travel || (w <= 0 ? t === 0 : w >= 1 && t === 1);
-    if (slot.holds !== (still ? 'none' : travel)) {
-      gl.activeTexture(gl.TEXTURE2);
-      if (still) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, 1, 1, 0, gl.RG, gl.FLOAT, new Float32Array(2));
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, cols, rows, 0, gl.RG, gl.FLOAT, travel);
-      slot.holds = still ? 'none' : travel;
-    }
-    gl.uniform1f(at.t, t); gl.uniform1f(at.w, w);
-    gl.uniform2f(at.size, first.displayWidth ?? first.width, first.displayHeight ?? first.height);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (!this.sure && first.displayWidth) this.check();
+  keeps(picture) { return this.frames.some(s => s.holds === picture); }
+  has(photograph) { return this.cards.some(s => s.holds === photograph); }
+  // The photographs are large. They are handed over in slices, while the camera rests and before they are needed: all at
+  // once would hold everything up for a moment. wanted: those not to be thrown out for it. Says whether it is complete.
+  slice(photograph, piece, top, wanted) {
+    const { gl } = this, { naturalWidth: width, naturalHeight: height } = photograph;
+    const slot = this.cards.find(s => s.coming === photograph) ?? this.cards.find(s => !s.holds && !s.coming) ?? this.cards.find(s => !wanted.includes(s.holds));
+    if (!slot || gl.isContextLost()) return false;
+    gl.activeTexture(gl.TEXTURE0 + slot.unit);
+    if (top === 0) {
+      slot.holds = null; slot.coming = photograph;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else if (slot.coming !== photograph) return false;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, gl.RGBA, gl.UNSIGNED_BYTE, piece);
+    if (top + piece.height < height) return false;
+    gl.generateMipmap(gl.TEXTURE_2D);
+    slot.holds = photograph; slot.coming = null;
     return true;
   }
+  forget() { for (const s of this.cards) s.holds = s.coming = null; }
+
+  // a, b, photo: { picture, moved }, where moved says how far each part of it is from where the camera sees it, two numbers
+  // for each place of the grid. w and v: how much b and the photograph count. film: its size. view: that of the window.
+  show({ a, b, w, photo, v, grid, film, view }) {
+    const { gl, canvas, at } = this;
+    if (gl.isContextLost()) return false;
+    const [width, height] = this.size(view), ratio = (view[0] / view[1]) / (film[0] / film[1]);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); }
+    gl.uniform2f(at.crop, Math.min(1, ratio), Math.min(1, 1 / ratio)); // Fill the window. What does not fit is cut off.
+    const fresh = !this.sure && [a, b].find(p => p?.picture.displayWidth);
+    if (fresh) { this.next = null; this.check(this.frame(fresh.picture)); }
+    if (v < 1) {
+      const first = w < 1 ? a : b, both = w > 0 && w < 1;
+      this.next = both ? b.picture : null;
+      const one = this.frame(first.picture), two = both ? this.frame(b.picture, one) : one;
+      gl.uniform1i(at.a, one.unit); gl.uniform1i(at.b, two.unit);
+      const d = this.field ??= new Float32Array(grid[0] * grid[1] * 4);
+      for (let i = 0, j = 0; i < d.length; i += 4, j += 2) { d[i] = d[i + 2] = first.moved[j]; d[i + 1] = d[i + 3] = first.moved[j + 1]; if (both) { d[i + 2] = b.moved[j]; d[i + 3] = b.moved[j + 1]; } }
+      this.travel(this.film, gl.RGBA16F, gl.RGBA, grid, d);
+    }
+    if (v > 0) {
+      gl.uniform1i(at.card, this.cards.find(s => s.holds === photo.picture).unit);
+      this.travel(this.photo, gl.RG16F, gl.RG, grid, photo.moved);
+    }
+    gl.uniform1f(at.w, w); gl.uniform1f(at.v, v);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
+  }
+  travel(slot, kind, format, [cols, rows], numbers) {
+    const { gl } = this;
+    gl.activeTexture(gl.TEXTURE0 + slot.unit);
+    gl.texImage2D(gl.TEXTURE_2D, 0, kind, cols, rows, 0, format, gl.FLOAT, numbers);
+  }
+  size([width, height]) {
+    const scale = Math.max(1, Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (width * height)))) * this.quality;
+    return [Math.round(width * scale), Math.round(height * scale)];
+  }
   // Once, on the first frame of film: has the chip really taken it? Some take it without a word and show nothing.
-  check() {
-    const { gl, canvas: { width, height } } = this, row = new Uint8Array(width * 4);
+  check(slot) {
+    const { gl, canvas: { width, height }, at } = this, row = new Uint8Array(width * 4);
+    gl.uniform1i(at.a, slot.unit); gl.uniform1i(at.b, slot.unit); gl.uniform1f(at.w, 0); gl.uniform1f(at.v, 0);
+    this.travel(this.film, gl.RGBA16F, gl.RGBA, [1, 1], new Float32Array(4));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.readPixels(0, height >> 1, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
-    if (gl.getError() || !row.some((v, i) => i % 4 < 3 && v > 24)) throw new Error('the film does not reach the chip');
+    if (gl.getError() || !row.some((n, i) => i % 4 < 3 && n > 24)) throw new Error('the film does not reach the chip');
     this.sure = true;
   }
 }
 
+// Without a graphics chip: one frame melts into the next, and the photograph is an image laid over the canvas (film.js).
 class Plain {
   moves = false;
   constructor(canvas) {
@@ -110,37 +167,68 @@ class Plain {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.over = document.createElement('canvas').getContext('2d', { alpha: false }); // Holds the frame that is melting in.
   }
-  show(a, b, t, w, travel, grid, [width, height]) {
+  show({ a, b, w, film: [width, height] }) {
     const { ctx, over, canvas } = this;
-    if (canvas.width !== width || canvas.height !== height) for (const c of [canvas, over.canvas]) { c.width = width; c.height = height; this.under = null; }
-    ctx.drawImage(w < 1 ? a : b, 0, 0, width, height);
+    for (const c of [canvas, over.canvas]) if (c.width !== width || c.height !== height) { c.width = width; c.height = height; this.under = null; }
+    ctx.drawImage((w < 1 ? a : b).picture, 0, 0, width, height);
     if (w > 0 && w < 1) {
       // By way of a second canvas: WebKit takes no notice of what is underneath when a video frame is drawn half transparent.
-      if (this.under !== b) { over.drawImage(b, 0, 0, width, height); this.under = b; }
+      if (this.under !== b.picture) { over.drawImage(b.picture, 0, 0, width, height); this.under = b.picture; }
       ctx.globalAlpha = w; ctx.drawImage(over.canvas, 0, 0); ctx.globalAlpha = 1;
     }
     return true;
   }
+  keeps() { return false; }
+  has() { return false; }
+  slice() { return false; }
+  forget() {}
 }
 
 export class Painter {
   constructor(canvas, redraw) {
     this.canvas = canvas;
-    try { this.way = new Chip(canvas); } catch { this.way = new Plain(this.fresh()); }
-    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.canvas.classList.remove('painted'); });
-    this.canvas.addEventListener('webglcontextrestored', () => { try { this.way.start(); } catch { this.way = new Plain(this.fresh()); } redraw(); });
+    this.redraw = redraw;
+    try { this.way = new Chip(canvas); } catch { this.plain(); return; }
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); canvas.classList.remove('painted'); this.lost = true; this.redraw(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; try { this.way.start(); } catch { this.plain(); } this.redraw(); });
+  }
+  // A canvas that has been used one way cannot be used the other.
+  plain() {
+    const c = this.canvas.cloneNode();
+    c.classList.remove('painted');
+    this.canvas.replaceWith(c);
+    this.canvas = c;
+    this.lost = false;
+    this.way = new Plain(c);
   }
   get moves() { return this.way.moves; }
-  // A canvas that has been used one way cannot be used the other.
-  fresh() { const c = this.canvas.cloneNode(); c.classList.remove('painted'); this.canvas.replaceWith(c); this.canvas = c; return c; }
-  show(...picture) {
+  has(photograph) { return !this.lost && this.way.has(photograph); }
+  keeps(picture) { return !this.lost && this.way.keeps(picture); }
+  slice(...piece) { return !this.lost && this.way.slice(...piece); }
+  forget() { this.way.forget(); }
+  show(picture) {
     let done;
-    try { done = this.way.show(...picture); } catch (err) {
+    try { done = this.way.show(picture); } catch (err) {
       if (!this.way.moves) throw err;
-      this.way = new Plain(this.fresh());
-      done = this.way.show(...picture);
+      this.plain();
+      done = Boolean(picture.a ?? picture.b) && this.way.show(picture);
+      this.redraw();
     }
     if (done) this.canvas.classList.add('painted');
     return done;
+  }
+
+  // Watch how fast the pictures really come while the camera moves. If they are slow, draw fewer pixels. If that does not
+  // help, it was not the drawing, and the last step is taken back.
+  pace(ms) {
+    if (!this.moves || this.tuned) return;
+    const times = this.times ??= [];
+    times.push(ms);
+    if (times.length < 50) return;
+    const usual = times.sort((x, y) => x - y)[25];
+    this.times = null;
+    if (this.before && usual > this.before * 0.9) { this.way.quality /= 0.75; this.tuned = true; }
+    else if (usual > 21 && this.way.quality > 0.5) { this.before = usual; this.way.quality *= 0.75; }
+    else this.before = undefined;
   }
 }
