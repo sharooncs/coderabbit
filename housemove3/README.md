@@ -1,6 +1,6 @@
 # HouseMove 3
 
-A house move on one Android phone, started again from the need itself: get everything you own from one home to the
+A house move on the family's Android phones, started again from the need itself: get everything you own from one home to the
 other, and find it again.
 
 - **Pack.** Photograph a box while it is open, write its number on two sides, tap the room it goes to.
@@ -35,7 +35,21 @@ home; shut, with tape across, once it is on the van. Its number is written on wi
 tape and a poster, and colour is used for nothing else. Everything is drawn in code, so it is sharp at any size; the
 light comes from the top left. `ArtTest` puts the drawings on sheets in `app/build/screens/art-*.png`.
 
-The app has no internet permission: ML Kit's is taken out in the manifest, with the parts that would report usage.
+## A family's move
+
+One link, no accounts (`family/README.md`). Each phone has everything and works without signal; what was done apart is put
+together answer by answer, the newest winning (`Shared.kt`), so two people changing different things about one box both keep
+what they did. Numbers are handed out so that no two phones use the same one; if two people write the same number anyway,
+the second gets another and the app says which box to write over. Everything is locked on the phone (`Lock.kt`).
+
+| File | What |
+| --- | --- |
+| `Shared.kt` | The move as single answers, how two phones' answers are merged, and undo that takes back only your own |
+| `Lock.kt`, `Net.kt` | The locking, and the service's API |
+| `Family.kt`, `FamilyScreens.kt` | Starting, joining, leaving; keeping up to date; the screens |
+
+Photos and what the phone reads in them go nowhere but to the family: the parts of ML Kit that report its use to Google are
+taken out in the manifest.
 
 ## Build and test
 
@@ -47,4 +61,7 @@ JDK 21 and the Android SDK.
 ./gradlew :app:connectedDebugAndroidTest  # camera, reading photos and PDFs on a phone or emulator
 ```
 
-Not yet: sharing a move between phones, and the iPhone.
+`FamilyTest` and `FamilyWalkTest` need the service running (`npm run dev` in `family/`, then `FAMILY_URL=http://127.0.0.1:8799`);
+without it they are skipped.
+
+Not yet: the iPhone.

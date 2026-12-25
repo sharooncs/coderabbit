@@ -1,10 +1,12 @@
 package app.housemove3
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -36,14 +38,24 @@ class Store(val dir: File, private val writer: ExecutorService = Executors.newSi
     var cannotSave by mutableStateOf(false)
         private set
 
-    private var before: Move? = null
+    /** Goes up when a photo arrives from another phone, so that what shows it looks again. */
+    var arrived by mutableIntStateOf(0)
+        private set
+
+    /** Called with the move before and after each change made on this phone, in this order with the saves (Family.kt). */
+    var changed: ((Move, Move) -> Unit)? = null
+
+    /** Called for a photo somebody looks at that is not on this phone in full. */
+    var wanted: ((String) -> Unit)? = null
+
+    private var undo: Pair<Move, Move>? = null
     private var notes = 0
 
     init {
         val existed = file.exists() || previous.exists()
         val found = read(file) ?: read(previous)
         if (found != null) {
-            move = found
+            move = whole(found)
             clean()
         } else if (existed) {
             // Neither can be read. Keep them for whoever can, and never clear away the photos.
@@ -61,36 +73,49 @@ class Store(val dir: File, private val writer: ExecutorService = Executors.newSi
     fun photo(name: String) = File(photos, "$name.jpg")
     fun small(name: String) = File(small, "$name.jpg")
 
+    /** Every thing has an id of its own, given the first time it is kept. */
+    private fun whole(m: Move): Move {
+        val things = if (m.things.none { it.id.isEmpty() }) m.things else m.things.map { if (it.id.isEmpty()) it.copy(id = UUID.randomUUID().toString()) else it }
+        // Rooms from before 3.2 are in the order they were made.
+        val rooms = if (m.rooms.size < 2 || m.rooms.any { it.made != 0 }) m.rooms else m.rooms.mapIndexed { i, r -> r.copy(made = i + 1) }
+        return m.copy(things = things, rooms = rooms)
+    }
+
+    private fun put(now: Move, tell: Boolean): Boolean {
+        val was = move
+        val next = whole(now)
+        if (next == was) return false
+        move = next.copy(rev = was.rev + 1)
+        save()
+        if (tell) changed?.invoke(was, move)
+        return true
+    }
+
     /** Does something the person asked for, says so in [words] and can undo it. */
     fun change(words: String?, what: (Move) -> Move) {
         val was = move
-        val now = what(was)
-        if (now == was) return
-        before = was
-        move = now
-        save()
+        if (!put(what(was), true)) return
+        undo = was to move
         if (words != null) note = Note(words, true, ++notes)
     }
 
     /** Something nobody has to be told, and that Undo leaves alone. */
-    fun quietly(what: (Move) -> Move) {
-        val now = what(move)
-        if (now == move) return
-        move = now
-        save()
-    }
+    fun quietly(what: (Move) -> Move) { put(what(move), true) }
+
+    /** Takes in what came from the other phones: it is not told back to them. */
+    fun adopt(now: Move) { put(now, false) }
+
+    fun photoArrived() { arrived++ }
 
     fun say(words: String) { note = Note(words, false, ++notes) }
     fun hush(id: Int) { if (note?.id == id) note = null }
 
+    /** Takes back the last thing done here, and only that: what others did meanwhile, and what the phone read, stays. */
     fun undo() {
-        val was = before ?: return
-        before = null
+        val (was, then) = undo ?: return
+        undo = null
         note = null
-        // What the phone has read in a photo since is kept.
-        val seen = move.things.associate { it.photos.firstOrNull() to it.seen }
-        move = was.copy(things = was.things.map { t -> if (t.seen == null) t.copy(seen = seen[t.photos.firstOrNull()]) else t })
-        save()
+        put(revert(move, then, was), true)
     }
 
     private fun save() {
@@ -104,6 +129,17 @@ class Store(val dir: File, private val writer: ExecutorService = Executors.newSi
             } catch (_: Exception) {
                 true
             }
+        }
+    }
+
+    /** Keeps [text] in [name] beside the move, after the saves asked for so far. */
+    fun keep(name: String, text: () -> String) = writer.execute {
+        try {
+            val next = File(dir, "$name.new")
+            FileOutputStream(next).use { it.write(text().encodeToByteArray()); it.fd.sync() }
+            next.renameTo(File(dir, name))
+        } catch (_: Exception) {
+            cannotSave = true
         }
     }
 

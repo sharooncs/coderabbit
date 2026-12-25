@@ -4,10 +4,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
-    <!-- Nothing leaves the phone unless its owner sends it: the libraries that read photos ask for the internet to
-         report usage to Google, so the permission is taken out, and with it the parts that would use it. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- For the family's service only (Net.kt). The library that reads photos would also report its use to Google: the
+         parts that do so are taken out at the end of this file, so photos and what is read in them stay here. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
@@ -31,6 +30,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The family's link: opened by itself where Android knows the address is ours, else from the link's page. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${familyHost}" android:path="/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="housemove3" android:host="join" />
             </intent-filter>
         </activity>
 

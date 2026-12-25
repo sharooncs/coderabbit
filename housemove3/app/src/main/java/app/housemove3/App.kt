@@ -1,5 +1,8 @@
 package app.housemove3
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
+import android.content.Intent
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
@@ -51,14 +54,34 @@ import kotlinx.coroutines.delay
 
 class HouseMove : Application() {
     val store by lazy { Store(filesDir) }
+    val family by lazy { Family(store).also { f -> f.poke = { nudged.tryEmit(Unit); if (f.waiting > 0) FamilyWork.later(this) } } }
+
+    /** Something waits to be sent or fetched, while the app is open. */
+    val nudged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(saved: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(saved)
-        val store = (application as HouseMove).store
-        setContent { Signs { App(store, PhoneCamera, PhoneEyes) } }
+        val app = application as HouseMove
+        if (saved == null) opened(intent)
+        setContent { Signs { FamilyLife(app.family, app.nudged, BuildConfig.FAMILY_HOST) { App(app.store, PhoneCamera, PhoneEyes, link) { link = null } } } }
+    }
+
+    /** A family's link this app was opened with, until it is answered. */
+    private var link by mutableStateOf<Link?>(null)
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened(intent) }
+    private fun opened(intent: Intent?) {
+        val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
+        val family = (application as HouseMove).family
+        val found = Link.read(data, BuildConfig.FAMILY_HOST, BuildConfig.DEBUG)
+        when {
+            found == null -> (application as HouseMove).store.say("That link is not whole. Ask for it again.")
+            family.link?.secret == found.secret -> (application as HouseMove).store.say("This phone is in that move already")
+            else -> link = found
+        }
     }
 
     override fun onStop() {
@@ -78,7 +101,7 @@ class Over(private val get: () -> String, private val set: (String) -> Unit) {
 }
 
 @Composable
-fun App(store: Store, camera: Viewfinder, eyes: Eyes) {
+fun App(store: Store, camera: Viewfinder, eyes: Eyes, link: Link? = null, onLink: () -> Unit = {}) {
     var tab by rememberSaveable { mutableStateOf("pack") }
     var over by rememberSaveable { mutableStateOf("") }
     var unloading by rememberSaveable { mutableStateOf(false) }
@@ -97,7 +120,10 @@ fun App(store: Store, camera: Viewfinder, eyes: Eyes) {
     }
 
     Box(Modifier.fillMaxSize().background(look.ground)) {
-        if (!move.started) {
+        if (link != null) {
+            BackHandler { onLink() }
+            JoinScreen(store, link, onLink)
+        } else if (!move.started) {
             RoomsScreen(store, first = true) { store.quietly { it.copy(started = true) } }
         } else {
             BackHandler(over.isEmpty() && tab != "pack") { tab = "pack" }
@@ -122,6 +148,8 @@ fun App(store: Store, camera: Viewfinder, eyes: Eyes) {
                         "ask" -> AskScreen(store, sheet)
                         "sign" -> SignScreen(store, sheet)
                         "more" -> MoreScreen(store, sheet)
+                        "family" -> FamilyScreen(store, sheet)
+                        "rewrite" -> RewriteScreen(store, sheet)
                         "rooms" -> RoomsScreen(store, first = false) { sheet.close() }
                     }
                 }

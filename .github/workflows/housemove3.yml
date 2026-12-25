@@ -30,7 +30,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The family's service, running here
+        working-directory: housemove3/family
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          nohup npx wrangler dev --ip 0.0.0.0 --port 8799 > "$RUNNER_TEMP/family.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
+          npm test
       - name: Test and build
+        env:
+          FAMILY_URL: http://127.0.0.1:8799
         run: ./gradlew --continue --parallel :app:testDebugUnitTest :app:assembleRelease
       - uses: actions/upload-artifact@v4
         if: always()
@@ -66,6 +80,18 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The family's service, running here
+        working-directory: housemove3/family
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          nohup npx wrangler dev --ip 0.0.0.0 --port 8799 > "$RUNNER_TEMP/family.log" 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8799/ && break; sleep 1; done
+          npm test
       - name: Build before the emulator starts
         working-directory: housemove3
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
@@ -79,7 +105,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           working-directory: housemove3
-          script: ./gradlew :app:connectedDebugAndroidTest -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8"
+          script: ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.familyUrl=http://10.0.2.2:8799 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8"
       - name: Show why the device tests failed
         if: failure()
         working-directory: housemove3/app/build/outputs

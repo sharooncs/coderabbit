@@ -7,14 +7,15 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class At { OLD, VAN, NEW, OPEN, GONE }
 
-/** A room of the new home; [color] is its place in the palette (Kit.kt). Colour means a room and nothing else. */
+/** A room of the new home; [color] is its place in the palette (Kit.kt). Colour means a room and nothing else. [made] puts them in order. */
 @Serializable
-data class Room(val id: String, val name: String, val color: Int)
+data class Room(val id: String, val name: String, val color: Int, val made: Int = 0)
 
 /**
  * Anything that moves: a box, a sofa, a suitcase. It has a number written on it, photos and one answer to "Where does it
  * go?" ([to]: a room's id, or one of [Rest]). [words] is what its person said or typed; [seen] what the phone read in the
- * photo by itself, null until it has looked.
+ * photo by itself, null until it has looked. [id] is the same on every phone of the family, whatever happens to the number;
+ * [was] is the number still written on it when two phones had used the same one.
  */
 @Serializable
 data class Thing(
@@ -24,9 +25,13 @@ data class Thing(
     val words: String = "",
     val seen: String? = null,
     val photos: List<String> = emptyList(),
+    val id: String = "",
+    val was: Int? = null,
 )
 
-/** Everything. [waiting] are photos taken and not yet given a room; [copied] is when a copy was last saved. */
+/** Everything. [waiting] are photos taken and not yet given a room; [copied] is when a copy was last saved.
+ * The last five are this phone's own and never leave it: in a family's move [tag] names the phone, [pool] are numbers no
+ * other phone will use, and [spare] is where it goes on when those run out with no signal. [rev] counts the changes. */
 @Serializable
 data class Move(
     val rooms: List<Room> = emptyList(),
@@ -36,6 +41,11 @@ data class Move(
     val started: Boolean = false,
     val copied: Long = 0,
     val copiedThings: Int = 0,
+    val shared: Boolean = false,
+    val tag: String = "",
+    val pool: List<Int> = emptyList(),
+    val spare: Int = 0,
+    val rev: Long = 0,
 )
 
 /** The answers to "Where does it go?" that are not rooms. */
@@ -62,7 +72,18 @@ val Thing.undecided get() = to == Rest.ASK.id
 
 fun Move.name(to: String): String = rooms.firstOrNull { it.id == to }?.name ?: Rest.of(to)?.label ?: "Not sure"
 fun Move.get(n: Int): Thing? = things.firstOrNull { it.n == n }
-fun Move.next(): Int = (things.maxOfOrNull { it.n } ?: 0) + 1
+
+/** The number for the next box, or for the [ahead]th after it. */
+fun Move.next(ahead: Int = 0): Int {
+    val highest = things.maxOfOrNull { it.n } ?: 0
+    if (!shared) return highest + 1 + ahead
+    val used = things.mapTo(HashSet()) { it.n }
+    val mine = pool.filter { it !in used }.sorted()
+    mine.getOrNull(ahead)?.let { return it }
+    // No signal for a long time: go on in a thousand of its own, far from everybody else's.
+    val from = 1000 * spare.coerceAtLeast(1) + 1
+    return generateSequence(maxOf(from, (used.filter { it / 1000 == from / 1000 }.maxOrNull() ?: 0) + 1)) { it + 1 }.elementAt(ahead - mine.size)
+}
 fun Move.edit(n: Int, change: (Thing) -> Thing): Move = copy(things = things.map { if (it.n == n) change(it) else it })
 
 /** What goes on the van: everything with a place at the other end. */
@@ -88,9 +109,9 @@ fun Move.without(room: Room): Move =
 fun Move.withRoom(name: String): Move {
     val clean = name.trim().replace(Regex("\\s+"), " ").take(24)
     if (clean.isEmpty() || rooms.any { it.name.equals(clean, ignoreCase = true) }) return this
-    val id = "r" + ((rooms.mapNotNull { it.id.drop(1).toIntOrNull() }.maxOrNull() ?: 0) + 1)
+    val id = "r" + ((rooms.mapNotNull { r -> r.id.drop(1).takeWhile(Char::isDigit).toIntOrNull() }.maxOrNull() ?: 0) + 1) + tag
     val color = (0 until PALETTE_SIZE).minBy { c -> rooms.count { it.color == c } * PALETTE_SIZE + c }
-    return copy(rooms = rooms + Room(id, clean, color))
+    return copy(rooms = rooms + Room(id, clean, color, (rooms.maxOfOrNull { it.made } ?: 0) + 1))
 }
 
 /** Lower case, no accents: "Café" is found by "cafe". */

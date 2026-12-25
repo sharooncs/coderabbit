@@ -18,8 +18,11 @@ android {
         applicationId = "app.housemove3" // its own app: it installs beside HouseMove 2 and never touches its data
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "3.1"
+        versionCode = 3
+        versionName = "3.2"
+        // Where the family's service is (family/README.md); empty hides sharing. Only links to it are followed.
+        buildConfigField("String", "FAMILY_HOST", "\"${providers.gradleProperty("familyHost").getOrElse("")}\"")
+        manifestPlaceholders["familyHost"] = providers.gradleProperty("familyHost").getOrElse("").ifEmpty { "not.set.invalid" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -49,6 +52,8 @@ android {
                 it.systemProperty("robolectric.dependency.dir", robolectricImagesDir.get().asFile.absolutePath)
                 it.maxHeapSize = "2g"
                 it.maxParallelForks = 3
+                // FamilyTest runs against a real service when FAMILY_URL says where one is (npm run dev in family/).
+                it.environment("FAMILY_URL", System.getenv("FAMILY_URL") ?: "")
                 it.testLogging {
                     events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
                     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -72,6 +77,10 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // The family's service (family/), and sending what waits once there is signal again.
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.zxing:core:3.5.3")
     val camerax = "1.4.2"
     implementation("androidx.camera:camera-core:$camerax")
     implementation("androidx.camera:camera-camera2:$camerax")

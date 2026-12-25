@@ -79,9 +79,10 @@ object Photos {
 
     fun ready(f: File): ImageBitmap? = cache.get(f.path)
 
+    /** The picture in [f], or while that is not here the one in [other]. */
     suspend fun load(f: File, other: File): ImageBitmap? = ready(f) ?: withContext(Dispatchers.IO) {
         val from = if (f.exists()) f else other
-        BitmapFactory.decodeFile(from.path)?.asImageBitmap()?.also { cache.put(f.path, it) }
+        ready(from) ?: BitmapFactory.decodeFile(from.path)?.asImageBitmap()?.also { cache.put(from.path, it) }
     }
 }
 
@@ -91,6 +92,10 @@ fun photoOf(store: Store, name: String?, full: Boolean = false): ImageBitmap? {
     if (name == null) return null
     val f = if (full) store.photo(name) else store.small(name)
     var got by remember(f.path) { mutableStateOf(Photos.ready(f) ?: if (full) Photos.ready(store.small(name)) else null) }
-    LaunchedEffect(f.path) { got = Photos.load(f, if (full) store.small(name) else store.photo(name)) ?: got }
+    LaunchedEffect(f.path, store.arrived) {
+        if (Photos.ready(f) != null && got != null) return@LaunchedEffect
+        got = Photos.load(f, if (full) store.small(name) else store.photo(name)) ?: got
+        if (full && !f.exists()) store.wanted?.invoke(name)
+    }
     return got
 }

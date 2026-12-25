@@ -105,6 +105,7 @@ fun MoreScreen(store: Store, over: Over) {
       }
       Column(Modifier.padding(16.dp, 8.dp, 16.dp, 90.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
         if (busy) Say("One moment…", bold = true)
+        if (LocalFamily.current.offered) Line("Family", if (LocalFamily.current.family.on) "The link, and whose phones are in the move." else "Pack together: one link, no accounts.") { over.show("family") }
         Line("Rooms of the new home", "Add, rename or remove. ${move.rooms.size} now.") { over.show("rooms") }
         if (move.things.isNotEmpty()) {
             Line("List for the movers", "Numbers and rooms only, to print or send. It does not say what is inside.") { if (!busy) send(true) }
@@ -113,7 +114,8 @@ fun MoreScreen(store: Store, over: Over) {
                 if (!busy) runCatching { save.launch("HouseMove copy ${LocalDate.now()}.zip") }.onFailure { store.say("This phone has nowhere to save files") }
             }
         }
-        Line("Open a saved copy", if (move.things.isEmpty()) "From another phone, or from before." else "It takes the place of the ${move.things.size} numbers on this phone.") {
+        // In a family's move a copy would take the place of everybody's boxes, not only these.
+        if (!move.shared) Line("Open a saved copy", if (move.things.isEmpty()) "From another phone, or from before." else "It takes the place of the ${move.things.size} numbers on this phone.") {
             if (busy) return@Line
             if (move.things.isNotEmpty() && !sure) sure = true else { sure = false; runCatching { open.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) } }
         }
@@ -124,7 +126,7 @@ fun MoreScreen(store: Store, over: Over) {
                 LineButton("Keep this one", Modifier.weight(1f)) { sure = false }
             }
         }
-        Say("HouseMove ${BuildConfig.VERSION_NAME}. Your photos and lists stay on this phone unless you send them. This app cannot use the internet.", Modifier.padding(top = 10.dp), look.dim, 15.sp)
+        Say("HouseMove ${BuildConfig.VERSION_NAME}. ${if (move.shared) "Boxes and photos are locked on this phone before they go to your family. Only phones with the link can open them." else "Your photos and lists stay on this phone until you share them."}", Modifier.padding(top = 10.dp), look.dim, 15.sp)
       }
     }
     Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp)) { over.close() }

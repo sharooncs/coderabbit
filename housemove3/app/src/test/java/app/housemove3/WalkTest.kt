@@ -63,7 +63,7 @@ class WalkTest {
     }
 
     @Before fun start() { store = Store(tmp.newFolder()) }
-    private fun open() = rule.setContent { Signs { App(store, camera) { "Cup, Tableware" } } }
+    private fun open() = rule.setContent { Signs { FamilyLife(Family(store), kotlinx.coroutines.flow.emptyFlow(), "https://family.example") { App(store, camera, { "Cup, Tableware" }) } } }
     private fun tap(words: String) { rule.onAllNodesWithText(words)[0].performClick(); rule.waitForIdle() }
     private fun press(words: String) { rule.onNodeWithContentDescription(words).performClick(); rule.waitForIdle() }
     private fun see(words: String) = rule.waitUntil(5_000) { rule.onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -92,7 +92,7 @@ class WalkTest {
         rule.onNodeWithContentDescription("What is in it").performTextInput("kettle and mugs"); shot("05-place")
         tap("Kitchen"); see("1 goes to Kitchen"); shot("06-packed")
         rule.waitUntil(5_000) { store.move.get(1)?.seen == "Cup, Tableware" }
-        assertEquals(listOf(Thing(1, "r1", words = "kettle and mugs", seen = "Cup, Tableware", photos = store.move.get(1)!!.photos)), store.move.things)
+        assertEquals(listOf(Thing(1, "r1", words = "kettle and mugs", seen = "Cup, Tableware", photos = store.move.get(1)!!.photos)), store.move.things.map { it.copy(id = "") })
         tap("Undo"); see("1 photo is waiting for a room"); assertTrue(store.move.things.isEmpty())
         tap("1 photo is waiting for a room"); see("Where does it go?"); tap("Not sure"); see("1 is waiting for an answer: where does it go?")
         tap("1 is waiting for an answer: where does it go?"); see("Where should this go?"); shot("07-ask")

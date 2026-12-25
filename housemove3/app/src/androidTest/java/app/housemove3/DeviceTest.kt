@@ -75,8 +75,33 @@ class DeviceTest {
         val name = Photos.take(s) { ByteArrayInputStream(picture("CHRISTMAS LIGHTS")) }!!
         val seen = PhoneEyes.look(s.photo(name))
         assertTrue("read: $seen", plain(seen).contains("christmas") && plain(seen).contains("lights"))
+        // The parts that would report its use to Google are not in the app.
+        val services = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SERVICES).services.orEmpty().map { it.name }
+        assertTrue("$services", services.none { it.contains("datatransport") })
         val asked = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toList()
-        assertTrue("asks for $asked", asked.none { it.endsWith("permission.INTERNET") } || BuildConfig.DEBUG && asked.none { it.contains("LOCATION") })
+        assertTrue("asks for $asked", asked.none { it.contains("LOCATION") || it.contains("RECORD_AUDIO") || it.contains("STORAGE") || it.contains("AD_ID") })
+    }
+
+    /** Another phone, in the same process, joins the move this one shares, through the service on the computer. */
+    @Test fun twoPhonesPackTogether() {
+        val url = InstrumentationRegistry.getArguments().getString("familyUrl").orEmpty()
+        org.junit.Assume.assumeTrue("no service to test against", url.isNotEmpty())
+        val family = (context.applicationContext as HouseMove).family
+        val name = Photos.take(store) { ByteArrayInputStream(picture("BOX")) }!!
+        rule.runOnUiThread { store.quietly { m -> m.copy(rooms = emptyList(), things = emptyList()).withRoom("Kitchen").let { it.copy(started = true, things = listOf(Thing(1, it.rooms[0].id, words = "kettle", photos = listOf(name)))) } } }
+        fun <T> main(what: suspend () -> T): T = runBlocking(kotlinx.coroutines.Dispatchers.Main) { what() }
+        if (family.on) main { family.leave(true) }
+        main { family.start(url, "Ana") }
+        val his = Store(File(context.cacheDir, "ben-${System.nanoTime()}").apply { mkdirs() }); val ben = main { Family(his) }
+        main { ben.join(family.link!!, "Ben") }
+        rule.waitUntil(30_000) { main { ben.round() }; his.move.things.singleOrNull()?.photos?.singleOrNull()?.let { his.small(it).exists() } == true }
+        // What he packs shows on this phone's screen by itself.
+        main { his.change("packed") { m -> m.copy(things = m.things + Thing(m.next(), m.rooms[0].id, words = "his books")) }; ben.round() }
+        val n = his.move.things.single { it.words == "his books" }.n
+        rule.waitUntil(40_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("$n, Kitchen. his books")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(40_000) { family.waiting == 0 }
+        main { family.leave(true) }
+        assertEquals(2, store.move.things.size)
     }
 
     @Test fun theListsAreRealPagesWithEverythingOnThem() {

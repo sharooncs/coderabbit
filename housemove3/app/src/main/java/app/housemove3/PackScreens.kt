@@ -91,13 +91,14 @@ fun PackScreen(store: Store, over: Over) {
                 Carton(move, over)
                 if (move.waiting.isNotEmpty()) Waits(if (move.waiting.size == 1) "1 photo is waiting for a room" else "${move.waiting.size} photos are waiting for a room") { over.show("place") }
                 Undecided(move, over)
+                Rewrite(move, over)
                 if (needsCopy(move, System.currentTimeMillis())) Waits("Save a copy, in case this phone gets lost", question = false) { over.show("more") }
             }
         }
         if (move.things.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
             HowItWorks()
         }
-        items(move.things.sortedByDescending { it.n }, key = { it.n }) { t -> Tile(store, t, Modifier.animateItem()) { over.show("thing", t.n) } }
+        items(move.things.sortedByDescending { it.n }, key = { it.id }) { t -> Tile(store, t, Modifier.animateItem()) { over.show("thing", t.n) } }
     }
 }
 
@@ -113,7 +114,7 @@ private fun Carton(move: Move, over: Over) {
             Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { over.show("camera") }
                 .semantics { contentDescription = "Photograph the next box, number $n" }.padding(start = 20.dp, end = 20.dp, top = statusTop + 14.dp, bottom = 20.dp),
         ) {
-            Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { Head("Our move", Modifier.weight(1f).padding(end = 60.dp), color = card.ink) }
+            Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { Head("Our move", Modifier.weight(1f).padding(end = 120.dp), color = card.ink, lines = 1) }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.weight(1f).height(156.dp)) {
                     val high = minOf(size.height * .96f, size.width * .86f / marksWidth(n, 1f))
@@ -127,7 +128,10 @@ private fun Carton(move: Move, over: Over) {
             }
         }
         val ink = card.ink
-        Box(Modifier.align(Alignment.TopEnd).padding(top = statusTop + 14.dp, end = 16.dp).size(50.dp).clip(CircleShape).border(2.dp, ink, CircleShape).press("More") { over.show("more") }, Alignment.Center) { Icon(Icons.more, 24.dp, ink) }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = statusTop + 14.dp, end = 16.dp), Arrangement.spacedBy(9.dp)) {
+            FamilyButton(ink) { over.show("family") }
+            Box(Modifier.size(50.dp).clip(CircleShape).border(2.dp, ink, CircleShape).press("More") { over.show("more") }, Alignment.Center) { Icon(Icons.more, 24.dp, ink) }
+        }
     }
 }
 
@@ -163,9 +167,9 @@ private fun DrawScope.Things(o: Rect) {
     } }
 }
 
-/** After eight things and two days, or twenty more things, since the last copy. */
+/** After eight things and two days, or twenty more things, since the last copy. Not in a family's move: the other phones have it all. */
 fun needsCopy(move: Move, now: Long): Boolean =
-    move.things.size - move.copiedThings >= 20 || (move.things.size >= 8 && move.things.size != move.copiedThings && now - move.copied > 2 * 86_400_000L)
+    !move.shared && (move.things.size - move.copiedThings >= 20 || (move.things.size >= 8 && move.things.size != move.copiedThings && now - move.copied > 2 * 86_400_000L))
 
 @Composable
 fun Undecided(move: Move, over: Over) {
@@ -211,7 +215,7 @@ fun CameraScreen(store: Store, camera: Viewfinder, over: Over) {
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0C0C0D))) {
         Row(Modifier.statusBarsPadding().padding(20.dp, 14.dp, 14.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Head(if (extra != null) "Another photo of ${extra.n}" else "Box ${store.move.next() + store.move.waiting.size}", Modifier.weight(1f), color = Color.White)
+            Head(if (extra != null) "Another photo of ${extra.n}" else "Box ${store.move.next(store.move.waiting.size)}", Modifier.weight(1f), color = Color.White)
             Close { if (extra != null) over.show("thing", extra.n) else over.close() }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
@@ -357,6 +361,7 @@ fun RoomsScreen(store: Store, first: Boolean, onDone: () -> Unit) {
                 Head("Which rooms does the new home have?", Modifier.weight(1f).padding(top = 4.dp), 36.sp)
                 if (!first) Close(onClick = onDone)
             }
+            if (first) JoinInstead()
             Say("Each room gets its own colour. You can change these at any time.", color = look.dim)
             move.rooms.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

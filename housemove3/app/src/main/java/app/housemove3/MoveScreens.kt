@@ -116,7 +116,7 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
                 if (!unloading) Undecided(move, over)
             }
         }
-        items(left, key = { it.n }) { t ->
+        items(left, key = { it.id }) { t ->
             if (few) Tile(store, t, Modifier.animateItem(), if (unloading) "Take off the van" else "Load") { tap(t) }
             else NumberKey(move, t, "${t.n}, ${move.name(t.to)}", Modifier.animateItem().aspectRatio(1f)) { tap(t) }
         }
@@ -284,7 +284,7 @@ fun FindScreen(store: Store, over: Over, query: String, onQuery: (String) -> Uni
         }
         if (query.isNotBlank()) {
             if (found.isEmpty()) item(key = "none") { Panel("No box mentions that", "Try another word, or clear the search and look at the photos of the room it belongs to.") }
-            items(found, key = { it.n }) { t ->
+            items(found, key = { it.id }) { t ->
                 Row(Modifier.fillMaxWidth().clip(Round).press { over.show("thing", t.n) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     PhotoBox(store, t.photos.firstOrNull(), Modifier.size(126.dp, 100.dp))
                     Column(Modifier.weight(1f)) {
