@@ -52,7 +52,8 @@ export function journey() {
 
   // ---- the small map with its list
   const turn = $('turn'), list = $('rooms'), map = $('map'), dot = $('dot');
-  list.innerHTML = rooms.map(r => `<li><a href="#${r.id}"><img alt="" width="96" height="60">${r.dataset.name}</a></li>`).join('');
+  // A stop inside a room, such as the windmill in O-Town, is set in under that room.
+  list.innerHTML = rooms.map(r => { const { name, spot } = r.dataset; return `<li${spot ? ' class="spot"' : ''}><a href="#${r.id}"><img alt="" width="96" height="60">${spot ? `<span><span class="sr">${name}: </span>${spot}</span>` : name}</a></li>`; }).join('');
   const openList = on => {
     list.hidden = !on; turn.setAttribute('aria-expanded', on);
     if (on) [...list.querySelectorAll('img')].forEach((img, i) => { img.src = rooms[i].querySelector('img').currentSrc || `media/${film.set}/${i}.webp`; });

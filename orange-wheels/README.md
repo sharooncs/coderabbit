@@ -1,7 +1,7 @@
 # Orange Wheels
 
 A website for the Orange Wheels indoor play areas. It opens outside the shopfront. Scrolling walks you in past the front
-desk and on through the shop without a cut: O-Town, the windmill, soft play, the toddler corner, the café and the party
+desk and on through the shop without a cut: O-Town with its windmill, soft play, the toddler corner, the café and the party
 room, and back out into the middle of the play hall, where everyone waves you in. Below the walk are the locations with
 live opening times, ways to visit, birthdays, membership and common questions.
 
@@ -43,6 +43,7 @@ says how far along the download is.
 | `js/film.js` | Loads the film and draws the right frame |
 | `js/media.js` | Length, size and pacing curve of every stretch; the path on the map |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
+| `js/menu.js` | The menu on small screens, and the mark on the section being read |
 | `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |
 | `media/wide`, `media/tall` | The stills, sketches and clips, landscape and portrait |
 
