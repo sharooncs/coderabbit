@@ -8,12 +8,9 @@ export function menu() {
   nav.addEventListener('focusout', e => { if (e.relatedTarget && !nav.contains(e.relatedTarget)) open(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && links.classList.contains('open')) { open(false); more.focus(); } });
 
-  const parts = [...nav.querySelectorAll('a[href^="#"]')].map(a => ({ a, part: document.querySelector(a.hash) }));
-  const mark = () => {
-    const here = parts.filter(({ part }) => { const r = part.getBoundingClientRect(); return r.top < innerHeight * 0.4 && r.bottom > 90; }).pop();
-    for (const p of parts) if (p === here) p.a.setAttribute('aria-current', 'true'); else p.a.removeAttribute('aria-current');
-  };
-  let due = 0;
-  addEventListener('scroll', () => { due ||= requestAnimationFrame(() => { due = 0; mark(); }); }, { passive: true });
-  mark();
+  // The part that crosses a line a little above the middle of the window is the one being read.
+  const line = new IntersectionObserver(parts => {
+    for (const { target, isIntersecting } of parts) for (const a of nav.querySelectorAll(`a[href="#${target.id}"]`)) if (isIntersecting) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  }, { rootMargin: '-40% 0px -59% 0px' });
+  for (const a of nav.querySelectorAll('a[href^="#"]')) line.observe(document.querySelector(a.hash));
 }

@@ -66,7 +66,7 @@ html:not(.film-on) .film-only { display: none !important; }
 html:not(.film-on) .top { background: var(--cream); color: var(--ink); box-shadow: 0 1px 0 rgb(18 55 42 / .14); }
 html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow: none; }
 .screen { position: relative; }
-#canvas, .shade, .load { display: none; }
+.shade, .load { display: none; }
 .room { position: relative; display: grid; align-items: end; min-height: 100vh; min-height: 100svh; color: #fff; }
 .room > picture, .room > picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .soon .room:not(#entrance) > picture img, .later > picture img { display: none; } /* Not loaded until the walk can start. */
@@ -88,11 +88,16 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 @supports (height: 100lvh) { .film-on { --bar: calc(100lvh - 100svh); } }
 .film-on .film { height: calc(var(--length) * var(--seg) + 100vh); --seg: 150vh; --length: 8.35; }
 .film-on .screen { position: sticky; top: 0; height: 100vh; padding-bottom: var(--bar); overflow: hidden; overflow: clip; background: #1a120c url(data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAABQBQCdASogABIAPwFyr1CrJyQisBgIAWAgCWQAuzMJwX2EcgYLce1VxnexW3hQARfVuzAA8pHARD5plqjtF6Dkt2ByCvo4RlhH77gH8fmONgsV/ILF+zQf27eF/EeARGIMtveoQdbIvfy0se4LxMS/yOvgrFPmHtbXCh4rmOvCEaFsN17KSRzfOCJ60/+HPslPOpfTn+lLEwKRR0cT6Ab4AAA=) center / cover; } /* clip: a link to a room must not be able to scroll what is inside. */
-.film-on #canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; } /* Until the first picture is in, a tiny copy of the shopfront stands behind it. */
+.view { display: none; }
+.film-on .view { display: block; position: absolute; inset: 0; transform: scale(1.02); } /* A little to spare, to lean into. */
+.film-on .view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: opacity; }
+.film-on #canvas { transition: opacity .3s; } /* Until the first picture is in, a tiny copy of the shopfront stands behind it. */
 .film-on #canvas.painted { opacity: 1; }
+.film-on #photo { transition: opacity .12s; }
+.film-on #photo.up { opacity: 1; transition: opacity .35s; }
 .film-on .screen::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 150px; background: linear-gradient(rgb(12 9 6 / .74), rgb(12 9 6 / .56) 42%, transparent); pointer-events: none; transition: opacity .3s; }
 .film-on .top.light + main .screen::before { opacity: 0; } /* No shade behind dark words. */
-.film-on .shade { display: block; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(to top, rgb(12 9 6 / .72), rgb(12 9 6 / .34) 22%, transparent 46%), radial-gradient(ellipse 60% 66% at 14% 100%, rgb(12 9 6 / .86), rgb(12 9 6 / .6) 48%, transparent 100%); }
+.film-on .shade { display: block; position: absolute; inset: 0; pointer-events: none; opacity: 0; will-change: opacity; background: linear-gradient(to top, rgb(12 9 6 / .72), rgb(12 9 6 / .34) 22%, transparent 46%), radial-gradient(ellipse 60% 66% at 14% 100%, rgb(12 9 6 / .86), rgb(12 9 6 / .6) 48%, transparent 100%); }
 .film-on .shade.right { background: linear-gradient(to top, rgb(12 9 6 / .72), rgb(12 9 6 / .34) 22%, transparent 46%), radial-gradient(ellipse 60% 66% at 86% 100%, rgb(12 9 6 / .86), rgb(12 9 6 / .6) 48%, transparent 100%); }
 /* The last stop: the words keep clear of the people waving. */
 .film-on .shade[data-room='hall'] { background: linear-gradient(to top, rgb(12 9 6 / .5), transparent 26%), radial-gradient(ellipse 48% 78% at 5% 100%, rgb(12 9 6 / .9), rgb(12 9 6 / .74) 58%, transparent 100%); }
@@ -118,7 +123,7 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 .tile img { width: 100%; border-radius: 9px; }
 .plan { position: relative; display: block; }
 .tile b { display: block; margin: -3px 0 1px; color: var(--ink); font-size: 14px; line-height: 1.4; text-align: center; }
-#dot { position: absolute; width: 0; height: 0; }
+#dot { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 #dot::before { content: ''; position: absolute; width: 18px; height: 18px; margin: -9px; border: 3px solid #fff; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 7px rgb(0 0 0 / .6); }
 #rooms { position: absolute; right: 0; top: 50%; transform: translate(-108px, -50%); width: 236px; max-height: 82vh; overflow: auto; padding: 8px; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px rgb(0 0 0 / .45); }
 #rooms a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 8px 4px 4px; border-radius: 12px; font-weight: 800; text-decoration: none; }
@@ -126,7 +131,6 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 #rooms img { width: 70px; height: 44px; object-fit: cover; border-radius: 9px; }
 #rooms .spot a { margin-left: 26px; }
 #rooms .spot img { width: 54px; height: 36px; }
-#rooms li:last-child img { object-position: 50% 45%; }
 #stop { position: absolute; right: 0; top: calc(100% + 14px); white-space: nowrap; }
 
 /* ---- Locations */
