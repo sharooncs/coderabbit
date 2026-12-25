@@ -100,7 +100,7 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
                 Choice(listOf("Onto the van" to !unloading, "Off the van" to unloading)) { onUnloading(it == 1) }
                 Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Number(left.size, 108.dp)
-                    Head(if (unloading) "still on\nthe van" else "still at the\nold home", size = 25.sp)
+                    Head(if (unloading) "still on\nthe van" else "left to\nload", size = 25.sp)
                 }
                 Box(wide.height(10.dp).clip(RoundedCornerShape(5.dp)).background(look.soft)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(if (total == 0) 0f else (total - left.size).toFloat() / total).clip(RoundedCornerShape(5.dp)).background(look.ink))

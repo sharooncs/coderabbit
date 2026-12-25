@@ -123,7 +123,7 @@ class WalkTest {
     @Test fun movingDayFromTheOldDoorToTheNew() {
         fill(23); open()
         shot("10-pack"); press("Photograph the next box, number 24"); press("Close")
-        tap("Move"); see("still at the"); shot("11-load")
+        tap("Move"); see("left to"); shot("11-load")
         press("1, " + store.move.name(store.move.get(1)!!.to)); see("1 is on the van"); assertEquals(At.VAN, store.move.get(1)!!.at)
         tap("Undo"); assertEquals(At.OLD, store.move.get(1)!!.at)
         store.quietly { m -> m.copy(things = m.things.map { if (it.n > 4 && !it.stays && !it.undecided) it.copy(at = At.VAN) else it }) }
