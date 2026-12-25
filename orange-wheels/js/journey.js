@@ -169,7 +169,8 @@ export function journey() {
     if (zoomed()) return;
     const home = hold ? END : pinned && !drive && scrollY <= pageY(END) + 1 ? target : null;
     hold = pinned = false;
-    if (home === null) carryOn(); else { scrollTo(0, pageY(home)); lastY = scrollY; wake(); }
+    if (home !== null) { scrollTo(0, pageY(home)); lastY = scrollY; wake(); }
+    carryOn(); // Two fingers may have ended the tour between two rooms.
   };
   addEventListener('touchstart', e => {
     finger = film.finger = true;
@@ -183,14 +184,14 @@ export function journey() {
     finger = film.finger = e.touches.length > 0;
     if (finger) return;
     touched = performance.now();
-    if (grip) release(e.timeStamp); else later();
+    if (grip) release(e.timeStamp, type === 'touchcancel'); else later();
   }, { passive: true });
 
   // On a touch screen a swipe never scrolls the page during the walk. It moves the camera, which cannot fall behind it, and
   // letting go sends it on to the next room. However hard or often the swipes come, the walk is at most one room ahead of
   // the one the camera is about to reach, so that nothing is ever left to run off with it afterwards.
   function grasp(e) {
-    if (e.touches.length !== 1 || visualViewport?.scale > 1.01) { if (grip?.ours) release(e.timeStamp); grip = null; return; } // The page is being zoomed.
+    if (e.touches.length !== 1 || visualViewport?.scale > 1.01) { if (grip?.ours) release(e.timeStamp, true); grip = null; return; } // The page is being zoomed.
     // Coming back from below, or as good as there: the page takes its place at the last room now, so that it can go on from it.
     if (hold || (drive && bound === LAST && at > GOAL - 0.04)) { hold = false; at = target = END; speed = 0; stop(); scrollTo(0, pageY(END)); lastY = scrollY; }
     const { clientX: x, clientY: y } = e.touches[0], walking = Boolean(drive) && $('stop').hidden;
@@ -218,16 +219,17 @@ export function journey() {
     wake();
   };
   if (touch) for (const el of [screen, map, menu]) el.addEventListener('touchmove', drag, { passive: false });
-  function release(time) {
-    const { ours, from, walking, bound: heading, way, ended } = grip, pace = time - grip.time > 90 ? 0 : grip.pace; // Held still before letting go.
+  // off: the swipe was broken off, by a second finger or by the phone. That is no wish to go anywhere.
+  function release(time, off) {
+    const { ours, from, walking, bound: heading, way, ended, pace: last } = grip, pace = time - grip.time > 90 ? 0 : last; // Held still before letting go.
     grip = null;
     if (!ours) { if (ended) carryOn(); return; } // A tap.
-    if (Math.abs(target - from) < 0.04 && Math.abs(pace) < 0.3) { // Hardly a swipe.
-      const i = walking ? heading : nearest(at);
+    if (off || (Math.abs(target - from) < 0.04 && Math.abs(pace) < 0.3)) { // Or hardly a swipe.
+      const i = walking ? heading : nearest(from);
       if (walking || Math.abs(at - stops[i]) > 0.002) walk(i); else { target = at; wake(); }
       return;
     }
-    const move = target - from, dir = Math.sign(Math.abs(pace) > 0.06 ? pace : move) || way || 1;
+    const move = target - from, dir = Math.sign(Math.abs(last) > 0.06 ? last : move) || way || 1; // Which way the finger last went.
     const next = dir > 0 ? stops.findIndex(s => s > at + 0.02) : stops.findLastIndex(s => s < at - 0.02);
     if (next < 0) { walk(dir > 0 ? LAST : 0); return; }
     // Already on the way: a swipe asks for the room after the next one, or for more speed if the walk goes further anyway.

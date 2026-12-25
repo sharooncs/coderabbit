@@ -71,7 +71,7 @@ export class Film {
   // first, and then the clips.
   rank({ kind, i }) {
     const blind = this.lite.off, at = Math.floor(this.at ?? 0), { goal } = this;
-    if (this.paused || (blind ? kind === 'lite' || kind === 'clip' : kind === 'sketch') || (this.saving && kind === 'clip')) return null;
+    if (this.paused || (blind ? kind === 'lite' || kind === 'clip' : kind === 'sketch') || (kind === 'clip' && (this.saving || this.clip.off))) return null;
     if (kind === 'moves') return this.painter.moves ? 0.2 : null;
     const far = i >= at ? i - at : (at - i) * 2 + 0.5;
     if (kind === 'clip') return far + 20;
