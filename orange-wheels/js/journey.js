@@ -1,9 +1,10 @@
-// Ties the scroll to the film: the words at every stop, the little wheel, the tour, and the big wheel at the end.
-import { Film, clamp, smooth, travel, HOLD } from './film.js';
+// Ties the scroll to the walk: the words at every stop, the small map, the tour, and the view from above at the end.
+import { Film, clamp, smooth } from './film.js';
+import { STRIDE, SPOTS, PATH } from './media.js';
 import { Sound } from './sound.js';
 
-const ROLL = 0.62;  // After the last room, the scroll it takes the wheel to roll aside...
-const REST = 0.2;   // ...and to stay there before the page moves on.
+const REST = 0.4;    // How long the page stays on the view from above before it moves on, in strides.
+const BRISK = 0.4;   // A brisk walk, in strides a second. Most rooms are one stride apart.
 const $ = id => document.getElementById(id);
 
 export function journey() {
@@ -13,108 +14,132 @@ export function journey() {
   if (calm.matches) return; // The rooms stay a plain page of photographs.
 
   const box = $('film'), screen = $('screen'), shade = $('shade'), top = $('top'), load = $('load');
-  const rooms = [...screen.querySelectorAll('.room')], wheel = $('wheel'), disc = $('disc');
+  const rooms = [...screen.querySelectorAll('.room')], LAST = rooms.length - 1;
   const words = rooms.map(r => r.querySelector('.words')), heads = words.map(w => w.querySelector('h1, h2'));
   const after = [...document.querySelectorAll('main > section, footer')]; // Everything below the film.
-  const LAST = rooms.length - 1, END = LAST + ROLL + REST;
   const tall = matchMedia('(max-aspect-ratio: 1/1)');
   const sound = new Sound();
+
+  // Places are measured in strides from the entrance, so that a long stretch gets more scroll than a short one.
+  // stops[i] is where room i is. The film counts in rooms: 2.5 is halfway from room 2 to room 3.
+  const stops = STRIDE.reduce((list, s) => [...list, list.at(-1) + s], [0]), GOAL = stops[LAST], END = GOAL + REST;
+  const stretch = s => clamp(stops.findLastIndex(x => x <= s), 0, LAST - 1);
+  const inRooms = s => { const i = stretch(s); return i + clamp((s - stops[i]) / STRIDE[i]); };
+  const nearest = s => stops.reduce((best, x, i) => (Math.abs(x - s) < Math.abs(stops[best] - s) ? i : best), 0);
 
   root.classList.add('film-on');
   for (const img of screen.querySelectorAll('img')) img.loading = 'eager';
   for (const h of heads) h.tabIndex = -1; // So that choosing a room can take the keyboard there too.
 
-  let seg = 1, origin = 0, bar = 0, target = 0, at = 0, raf = 0, before = 0, shown = '';
-  let drive = null, put = 0; // drive moves the page by itself (a flight or the tour); put is where it last left the scroll.
-  let size = '', place = null; // The size the page was last measured at, and the reader's place in it.
-  const look = { x: 0, y: 0 };
+  let seg = 1, origin = 0, bar = 0, raf = 0, before = 0, shown = '';
+  let target = 0, at = 0, speed = 0, crisp = 0; // target is where the page is scrolled to. at is where the camera is: it always walks there.
+  let drive = null, put = 0;        // drive moves the page by itself (a walk or the tour); put is where it last left the scroll.
+  let then = null;                  // What to do once the camera, too, has arrived.
+  let facing = 1, lastY = 0, idle = 0, touched = 0, finger = false; // What the reader's own scrolling was doing.
+  let size = '', place = null;      // The size the page was last measured at, and the reader's place in it.
+  const look = { x: 0, y: 0 }, aim = { x: 0, y: 0 };
 
-  const film = new Film($('canvas'), rooms.slice(0, LAST).map(r => r.querySelector('img')), { redraw: () => wake(), progress: () => wake() });
+  const film = new Film($('canvas'), rooms.map(r => r.querySelector('picture img')), { redraw: () => wake(), progress: () => wake() });
 
-  // ---- the big wheel: eight wedges to click, eight names to read
-  const middle = i => (i - 1) * 45; // Degrees clockwise from the top. The windmill is at the top.
-  const point = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)].map(n => n.toFixed(2));
-  $('wedges').innerHTML = rooms.slice(0, LAST).map((_, i) => {
-    const a = middle(i) - 22, b = middle(i) + 22;
-    return `<path data-i="${i}" d="M${point(a, 35)}L${point(a, 92.5)}A92.5 92.5 0 0 1 ${point(b, 92.5)}L${point(b, 35)}A35 35 0 0 0 ${point(a, 35)}Z"/>`;
-  }).join('');
-  $('slices').innerHTML = rooms.slice(0, LAST).map((r, i) => `<li data-i="${i}"><a href="#${r.id}">${r.dataset.name}</a></li>`).join('');
-  const tags = [...$('slices').children], wedges = [...$('wedges').children];
-  const glow = (i, on) => { wedges[i].classList.toggle('lit', on); tags[i].classList.toggle('lit', on); };
-  [...tags, ...wedges].forEach(el => {
-    const i = Number(el.dataset.i);
-    for (const e of ['pointerenter', 'focusin']) el.addEventListener(e, () => glow(i, true));
-    for (const e of ['pointerleave', 'focusout']) el.addEventListener(e, () => glow(i, false));
-  });
-  wedges.forEach((el, i) => el.addEventListener('click', () => go(i)));
-
-  // ---- the little wheel and its list
-  const turn = $('turn'), list = $('rooms'), dial = $('dial');
+  // ---- the names on the view from above, and the small map with its list
+  $('spots').innerHTML = rooms.slice(0, LAST).map(r => `<li><a href="#${r.id}">${r.dataset.name}</a></li>`).join('');
+  const tags = [...$('spots').children];
+  const turn = $('turn'), list = $('rooms'), map = $('map'), dot = $('dot');
   list.innerHTML = rooms.map(r => `<li><a href="#${r.id}"><img alt="" width="96" height="60">${r.dataset.name}</a></li>`).join('');
   const openList = on => {
     list.hidden = !on; turn.setAttribute('aria-expanded', on);
-    if (on) [...list.querySelectorAll('img')].forEach((img, i) => { img.src = i < LAST ? rooms[i].querySelector('img').currentSrc : 'media/dial.webp'; });
+    if (on) [...list.querySelectorAll('img')].forEach((img, i) => { img.src = i < LAST ? rooms[i].querySelector('img').currentSrc : 'media/map.webp'; });
   };
   turn.addEventListener('click', () => openList(list.hidden));
-  document.addEventListener('pointerdown', e => { if (!dial.contains(e.target)) openList(false); });
+  document.addEventListener('pointerdown', e => { if (!map.contains(e.target)) openList(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { openList(false); turn.focus(); } });
 
   // ---- moving
-  const pageY = p => origin + p * seg;
+  const pageY = s => origin + s * seg;
   const read = () => clamp((scrollY - origin) / seg, 0, END);
-  const roomAt = id => rooms.findIndex(r => r.id === id), park = i => (i === LAST ? LAST + ROLL : i);
+  const roomAt = id => rooms.findIndex(r => r.id === id);
   const stop = () => {
+    clearTimeout(idle);
+    then = null;
     if (!drive) return;
     drive = null;
     const button = $('stop'), held = document.activeElement === button, keys = held && button.matches(':focus-visible');
     if (held) button.blur();
     button.hidden = true;
     // Someone on the keyboard is handed the nearest thing that can take focus. For everyone else the page has it back.
-    if (keys) (at > LAST - 0.35 ? [heads[LAST], heads[LAST - 1]] : [turn, heads[Math.round(at)]]).some(el => { el.focus({ preventScroll: true }); return document.activeElement === el; });
+    if (keys) [turn, heads[nearest(at)], heads[LAST]].some(el => { el.focus({ preventScroll: true }); return document.activeElement === el; });
     wake();
   };
 
-  function go(i) {
-    openList(false);
-    stop();
-    heads[i].focus({ preventScroll: true });
-    const from = read(), to = park(i), ms = clamp(700 + Math.abs(to - from) * 1300, 900, 7000);
-    let t = 0;
-    drive = dt => { t += dt * 1000 / ms; const e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2; if (t >= 1) { stop(); if (document.activeElement === document.body) heads[i].focus({ preventScroll: true }); return to; } return from + (to - from) * e; };
+  // Walk to a room, through everything on the way. The further it is, the faster the walk.
+  function walk(i, arrived) {
+    const to = stops[i], top = clamp(Math.abs(to - read()) / 3.2, BRISK, 1.7);
+    let p = read(), pace = clamp(speed, -top, top);
+    drive = dt => {
+      const left = to - p, want = Math.sign(left) * Math.min(top, Math.sqrt(Math.abs(left) * 0.7) + 0.02);
+      pace += (want - pace) * Math.min(1, dt * 4);
+      p += pace * dt;
+      if (Math.abs(to - p) < 0.002 || (to - p) * left < 0) { stop(); then = arrived; return to; }
+      return p;
+    };
     put = scrollY;
     wake();
   }
+  function go(i) {
+    openList(false);
+    stop();
+    const focus = () => heads[i].focus({ preventScroll: true });
+    focus();
+    walk(i, () => { if (document.activeElement === document.body) focus(); }); // The last heading cannot take focus until it is there to see.
+  }
   function tour() {
     let p = read(), pace = 0;
-    if (p > LAST - 0.5) p = 0;
+    if (p > stops[LAST - 1] + 0.5) p = 0;
+    stop();
     $('stop').hidden = false; $('stop').focus({ preventScroll: true });
-    put = scrollY;
     drive = dt => {
-      const near = Math.abs(p - Math.round(p));
-      const want = p >= LAST ? 1 / 5 : 1 / (6.5 + 9.5 * (1 - smooth(HOLD - 0.03, HOLD + 0.05, near))); // Slower where there is something to read.
-      pace += (want - pace) * Math.min(1, dt * 1.6);
+      const off = Math.abs(p - stops[nearest(p)]);
+      pace += (0.035 + 0.185 * smooth(0.06, 0.22, off) - pace) * Math.min(1, dt * 1.8); // Slower where there is something to read.
       p += pace * dt;
-      if (p >= END - REST * 0.5) stop();
+      if (p >= GOAL) { p = GOAL; stop(); }
       return p;
     };
+    put = scrollY;
     wake();
   }
   $('play').addEventListener('click', tour);
   $('stop').addEventListener('click', stop);
-  for (const e of ['wheel', 'touchmove']) addEventListener(e, stop, { passive: true });
-  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) stop(); });
+
+  // Let go of the scroll between two rooms and the walk carries on to the next one by itself.
+  function carryOn() {
+    const s = read(), i = stretch(s);
+    if (drive || finger || performance.now() - touched > 2500 || s <= 0 || s >= GOAL || Math.abs(s - stops[nearest(s)]) < 0.03) return;
+    walk(facing > 0 ? i + 1 : i);
+  }
+  const hand = () => { touched = performance.now(); stop(); };
+  for (const e of ['wheel', 'touchmove']) addEventListener(e, hand, { passive: true });
+  addEventListener('touchstart', () => { finger = true; hand(); }, { passive: true });
+  for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { finger = ev.touches.length > 0; touched = performance.now(); later(); }, { passive: true });
+  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) hand(); });
+  const later = () => { clearTimeout(idle); idle = setTimeout(carryOn, 170); };
+  addEventListener('scroll', () => {
+    if (scrollY !== lastY && !drive) { facing = Math.sign(scrollY - lastY); later(); }
+    lastY = scrollY;
+    keep(); wake();
+  }, { passive: true });
 
   document.addEventListener('click', e => {
     const link = e.target.closest('a[href^="#"]');
     if (!link || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const id = link.getAttribute('href').slice(1), i = roomAt(id);
     stop();
+    touched = 0; // The jump that follows is the browser's. The walk must not carry on from it.
     if (i < 0) return;
     e.preventDefault();
     mark(`#${id}`);
     go(i);
   });
-  // A room typed into the address bar is flown to. Going Back is not: the browser returns to where the reader was.
+  // A room typed into the address bar is walked to. Going Back is not: the browser returns to where the reader was.
   const mark = hash => { try { history.replaceState({ seen: true }, '', hash); } catch { /* A framed page may not be allowed to. */ } };
   addEventListener('hashchange', () => {
     if (history.state?.seen) return;
@@ -122,90 +147,75 @@ export function journey() {
     const i = roomAt(location.hash.slice(1));
     if (i >= 0) go(i);
   });
-  // Tabbing to a button in a room that is out of sight brings that room into view.
+  // Tabbing to a button in a room that is out of sight walks to that room.
   screen.addEventListener('focusin', e => {
     const i = rooms.findIndex(r => r.contains(e.target));
-    if (i < 0 || heads.includes(e.target) || !e.target.matches(':focus-visible') || Math.abs(read() - park(i)) < HOLD) return;
+    if (i < 0 || heads.includes(e.target) || !e.target.matches(':focus-visible') || Math.abs(read() - stops[i]) < 0.1) return;
     stop();
-    scrollTo(0, pageY(park(i)));
+    walk(i);
   });
 
   // ---- one frame
   function render() {
-    const p = Math.min(at, LAST), lastTrip = travel(p - (LAST - 1));
+    const p = inRooms(at), end = clamp((at - stops[LAST - 1]) / STRIDE[LAST - 1]); // end: how far up the camera has risen.
     film.look = look;
-    film.draw(p);
+    film.settle = end > 0.5 ? ending(smooth(0.62, 1, end)) : null;
+    film.draw(p, speed / STRIDE[stretch(at)], crisp);
 
     let dim = 0;
     words.forEach((w, i) => {
       if (i === LAST) return;
-      const o = 1 - smooth(HOLD * 0.6, HOLD * 1.45, Math.abs(at - i));
+      const o = 1 - smooth(0.1, 0.25, Math.abs(at - stops[i]));
       if (o > dim) { dim = o; shade.classList.toggle('right', rooms[i].classList.contains('right')); }
       w.style.opacity = o;
-      w.style.transform = `translate3d(0, ${((at < i ? 1 : -1) * (1 - o) * 26).toFixed(1)}px, 0)`;
+      w.style.transform = `translate3d(0, ${((at < stops[i] ? 1 : -1) * (1 - o) * 26).toFixed(1)}px, 0)`;
       rooms[i].classList.toggle('here', o > 0.5);
     });
     shade.style.opacity = dim;
 
-    const cream = film.ready(LAST - 1) ? smooth(0.955, 1, lastTrip) : smooth(0.35, 0.85, lastTrip);
-    wheel.style.opacity = cream;
-    wheel.style.visibility = cream > 0 ? 'visible' : 'hidden';
-    if (cream > 0) rollWheel(smooth(0, 1, (at - LAST) / ROLL));
-    wheel.classList.toggle('here', at > LAST + ROLL * 0.6);
-
-    $('face').style.transform = `rotate(${((1 - Math.min(at, LAST - 1)) * 45).toFixed(2)}deg)`;
-    const name = rooms[Math.min(Math.round(at), LAST)].dataset.name;
+    const step = p * (PATH.length - 1) / (LAST - 1), k = Math.min(Math.floor(step), PATH.length - 2), f = clamp(step - k);
+    dot.style.left = `${PATH[k][0] + (PATH[k + 1][0] - PATH[k][0]) * f}%`;
+    dot.style.top = `${PATH[k][1] + (PATH[k + 1][1] - PATH[k][1]) * f}%`;
+    const name = rooms[Math.round(p)].dataset.name;
     if (name !== shown) $('here').textContent = shown = name;
 
-    const past = scrollY > origin + END * seg + 1;
+    const past = scrollY > origin + END * seg + 1, sky = end > 0.42; // The camera has come out through the roof, and the top of the picture is cream.
     film.pause(past);
-    dial.classList.toggle('away', past || (at > LAST - 0.35 && !drive));
-    const sky = at > LAST - 0.64; // The camera has come out through the roof and the top of the picture is cream.
-    top.classList.toggle('light', sky);
-    screen.classList.toggle('sky', sky);
+    map.classList.toggle('away', past || end > 0.3);
+    top.classList.toggle('light', sky || past);
+    screen.classList.toggle('sky', sky && end < 0.94); // At rest the shop stands clear of the menu.
     top.classList.toggle('solid', past);
-    top.classList.toggle('sign', at < (tall.matches ? 0.44 : 0.3));
+    top.classList.toggle('sign', p < (tall.matches ? 0.22 : 0.16));
 
-    const i = Math.min(Math.floor(at + 0.5 * HOLD), LAST - 1), shot = film.shots[i];
-    const waiting = !past && dim < 0.02 && shot.state === 'loading' && at < LAST; // Never on top of the words.
+    const waiting = !past && held();
     load.hidden = !waiting;
-    if (waiting) $('part').textContent = `${Math.min(99, Math.round(100 * shot.got / shot.bytes))}%`;
+    if (waiting) $('part').textContent = `${film.percent(p)}%`;
   }
+  // The camera waits, for a moment, for a part of the walk that has not arrived yet.
+  const ahead = () => inRooms(clamp(at + Math.sign(target - at) * 0.002, 0, GOAL));
+  const held = () => Math.abs(target - at) > 0.01 && !film.canWalk(ahead());
 
-  // The film ends on the wheel in the middle of the screen. From exactly there, it rolls to its resting place.
-  function rollWheel(q) {
-    const { w } = film, h = film.h - bar, isTall = tall.matches;
-    const [pw, ph, cy, r] = isTall ? [1530, 2720, 0.44, 712.1] : [2720, 1530, 0.5, 678.2];
-    const f = film.place(Math.min(at, LAST), pw, ph);
-    const start = { x: f.x + f.w * 0.5, y: f.y + f.h * cy, r: r * f.w / pw };
-    const head = top.offsetHeight, text = words[LAST].offsetHeight + 26, rest = {};
-    if (isTall) { // The wheel above, the words below, and the pair of them set a little above the middle.
-      rest.r = Math.min(w * 0.42, (h - head - text - 24) / 2);
-      rest.x = w / 2;
-      rest.y = head + rest.r + (h - head - text - rest.r * 2) * 0.4;
-    } else {
-      rest.r = Math.min(h * 0.41, w * 0.265, (h - head - 18) / 2);
-      rest.x = w - rest.r - Math.max(w * 0.055, 24);
-      rest.y = Math.max(h * 0.53, head + rest.r + 4);
-    }
-    const spin = isTall ? 90 : (rest.x - start.x) / rest.r * 180 / Math.PI;
-    const mix = k => start[k] + (rest[k] - start[k]) * q;
-    const now = { x: mix('x'), y: mix('y'), r: mix('r') };
-    disc.style.transform = `translate(${(now.x - now.r).toFixed(2)}px, ${(now.y - now.r).toFixed(2)}px)`;
-    disc.style.width = disc.style.height = `${(now.r * 2).toFixed(2)}px`;
-    disc.style.setProperty('--spin', `${(spin * q).toFixed(3)}deg`);
-    const o = smooth(0.55, 1, q);
-    words[LAST].style.opacity = o;
-    words[LAST].style.transform = `translate3d(0, ${((1 - o) * 26).toFixed(1)}px, 0)`;
-    words[LAST].style.top = isTall ? `${(rest.y + rest.r + 26).toFixed(0)}px` : '';
-    words[LAST].style.maxWidth = isTall ? '' : `${(rest.x - rest.r).toFixed(0)}px`;
-    const names = smooth(0.8, 1, q);
-    $('slices').hidden = rest.r < 126; // Too small for eight names. The little wheel's list has them.
+  // Seen from above, the shop moves to where it has room beside the words (or, upright, above them), and gets its names.
+  function ending(q) {
+    const { w } = film, h = film.h - bar, head = top.offsetHeight, last = words[LAST], isTall = tall.matches;
+    const room = isTall ? { x: 12, y: head + 4, w: w - 24, h: h - head - last.offsetHeight - 48 }
+      : { x: w * 0.46, y: head + 6, w: w * 0.54 - Math.max(w * 0.04, 20), h: h - head - 32 };
+    film.settle = { q: 1, room };
+    const box = film.shop(), o = smooth(0.5, 1, q);
+    last.style.opacity = o;
+    last.style.visibility = o > 0 ? 'visible' : 'hidden';
+    last.style.transform = `translate3d(0, ${((1 - o) * 26).toFixed(1)}px, 0)`;
+    last.style.top = isTall ? `${(box.y + box.h + 22).toFixed(0)}px` : '';
+    last.style.maxWidth = isTall ? '' : `${box.x.toFixed(0)}px`;
+    rooms[LAST].classList.toggle('here', o > 0.5);
+    $('spots').hidden = box.w < 230 || o === 0; // Too small for the names. The small map's list has them.
+    film.settle = { q, room };
     tags.forEach((tag, i) => {
-      const a = (middle(i) + spin * q) * Math.PI / 180, d = now.r * (isTall && i % 4 === 3 ? 0.77 : 0.67); // Upright, the top and bottom names sit further out.
-      tag.style.opacity = names;
-      tag.style.transform = `translate(${(now.x + d * Math.sin(a)).toFixed(1)}px, ${(now.y - d * Math.cos(a)).toFixed(1)}px) translate(-50%, -50%)`;
+      const s = film.spot(SPOTS[film.set][i]);
+      tag.style.opacity = o;
+      tag.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%)`;
     });
+    return film.settle;
   }
 
   function tick(time) {
@@ -213,25 +223,33 @@ export function journey() {
     const dt = clamp((time - before) / 1000, 0, 0.05), was = at;
     before = time;
     if (drive && Math.abs(scrollY - put) > 2) stop(); // Someone has moved the page: by scrollbar, by keyboard, by a link.
+    const wait = held(), from = target;
     if (drive) {
-      target = at = clamp(drive(dt), 0, END);
-      scrollTo(0, pageY(at));
+      if (!wait) target = clamp(drive(dt), 0, END); // The page waits with the camera.
+      scrollTo(0, pageY(target));
       put = scrollY;
-    } else {
-      target = read();
-      const gap = target - at;
-      if (Math.abs(gap) > 2) at = target - Math.sign(gap) * 0.5; // After a jump, only the last stretch is played.
-      at += (target - at) * (1 - Math.exp(-dt * 9));
-      if (Math.abs(target - at) < 0.0004) at = target;
-    }
-    let drifting = false;
+    } else target = read();
+
+    // The camera never cuts ahead: however far the page has jumped, it walks the whole way, faster the further it is behind.
+    const gap = target - at, far = Math.abs(gap), pace = drive && dt ? Math.abs(target - from) / dt * 1.15 : 0;
+    if (scrollY > origin + END * seg + innerHeight - 110) at = target; // Unless nobody is looking: at most a strip of it is left, behind the menu.
+    else if (!wait) at += Math.sign(gap) * Math.min(far, Math.min(far * 8, Math.max(0.35 + far * 0.6, pace)) * dt);
+    if (Math.abs(target - at) < 0.0004) at = target;
+    speed = dt ? (at - was) / dt : speed;
+
+    // At a stop, the film gives way to the full-size photograph it was made from.
+    const still = Math.abs(at - stops[nearest(at)]) < 0.004 || at >= GOAL ? 1 : 0;
+    crisp = clamp(crisp + (still && Math.abs(speed) < 0.02 ? dt / 0.35 : -dt / 0.12));
+
+    let drifting = crisp > 0 && crisp < 1;
     for (const k of ['x', 'y']) {
       look[k] += (aim[k] - look[k]) * (1 - Math.exp(-dt * 4));
       if (Math.abs(aim[k] - look[k]) > 0.004) drifting = true; else look[k] = aim[k];
     }
-    sound.turn(at - was);
+    if (at < stops[LAST - 1]) sound.walk(Math.abs(at - was));
     render();
-    if (drive || at !== target || drifting) wake();
+    if (then && at === target) { then(); then = null; }
+    if (drive || (at !== target && !wait) || drifting || (still && crisp < 1)) wake();
   }
   function wake() {
     if (raf) return;
@@ -240,7 +258,6 @@ export function journey() {
   }
 
   // ---- the pointer leans the camera a touch
-  const aim = { x: 0, y: 0 };
   if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
     addEventListener('pointermove', e => {
       if (scrollY > origin + END * seg) return;
@@ -248,7 +265,7 @@ export function journey() {
     }, { passive: true });
   }
 
-  // Remember the place, as a point in the film or a fraction of a section, so that it survives a new window size.
+  // Remember the place, as a point in the walk or a fraction of a section, so that it survives a new window size.
   const sized = () => `${screen.offsetWidth} ${screen.offsetHeight}`;
   function keep() {
     if (sized() !== size) return; // Mid-resize: this scroll is the browser's, not the reader's.
@@ -267,7 +284,8 @@ export function journey() {
     size = sized();
     if (moved && place?.el) { const r = place.el.getBoundingClientRect(); scrollTo(0, scrollY + r.top + place.part * r.height - 90); }
     else if (moved && place) scrollTo(0, pageY(place.p));
-    put = scrollY; // So that a flight carries on through a turn of the phone.
+    if (moved) touched = 0;
+    put = scrollY; // So that a walk carries on through a turn of the phone.
     film.use(tall.matches ? 'tall' : 'wide');
     film.resize();
   }
@@ -278,15 +296,14 @@ export function journey() {
   });
   document.addEventListener('visibilitychange', () => sound.hush(document.hidden));
   for (const e of ['touchend', 'click']) addEventListener(e, () => film.wake(), { passive: true });
-  addEventListener('scroll', () => { keep(); wake(); }, { passive: true });
   addEventListener('online', () => film.retry());
   new ResizeObserver(measure).observe(screen);
   box.style.setProperty('--length', END);
   const start = roomAt(location.hash.slice(1));
-  film.at = Math.max(start, 0); // Load the clips around this room first.
+  film.at = Math.max(start, 0); // Load the walk around this room first.
   film.use(tall.matches ? 'tall' : 'wide');
   measure();
-  if (start > 0) scrollTo(0, pageY(park(start)));
+  if (start > 0) scrollTo(0, pageY(stops[start]));
   mark();
   target = at = read();
   wake();

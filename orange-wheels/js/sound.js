@@ -1,4 +1,4 @@
-// A small music box in waltz time and the ratchet of the clockwork, both made in the browser. Silent until asked for.
+// A small music box in waltz time and the soft steps of the walk, both made in the browser. Silent until asked for.
 const N = { D3: 146.83, E3: 164.81, 'F#3': 185, G3: 196, A3: 220, B3: 246.94, C3: 130.81, G2: 98, B2: 123.47, D4: 293.66, 'F#4': 369.99, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, 'F#5': 739.99, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5, D6: 1174.66, E4: 329.63, C4: 261.63 };
 // [bass, two chord notes, melody on beats 1 2 3]
 const TUNE = [
@@ -11,7 +11,8 @@ const BEAT = 0.46;
 
 export class Sound {
   on = false;
-  #wound = 0;
+  #walked = 0;
+  #foot = false;
   #last = 0;
 
   async toggle() {
@@ -43,7 +44,7 @@ export class Sound {
     this.hall = ctx.createConvolver(); this.hall.buffer = room;
     const wet = ctx.createGain(); wet.gain.value = 0.22;
     this.out.connect(press); this.out.connect(this.hall).connect(wet).connect(press); press.connect(ctx.destination);
-    const n = ctx.sampleRate * 0.04; this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
+    const n = ctx.sampleRate * 0.09; this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 6;
   }
   #plan() {
@@ -65,15 +66,15 @@ export class Sound {
       o.connect(g).connect(this.out); o.start(t); o.stop(t + ring * len + 0.05);
     }
   }
-  // Called with how far the film has moved: one click for every tooth that passes.
-  turn(distance) {
+  // Called with how far the camera has walked, in strides from room to room: a soft step every so often.
+  walk(distance) {
     if (!this.on) return;
-    this.#wound += Math.abs(distance) * 46;
+    this.#walked += distance * 11;
     const t = this.ctx.currentTime;
-    if (this.#wound < 1 || t - this.#last < 0.045) return;
-    this.#wound %= 1; this.#last = t;
+    if (this.#walked < 1 || t - this.#last < 0.21) return;
+    this.#walked %= 1; this.#last = t; this.#foot = !this.#foot;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
-    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 1500 + Math.random() * 900; f.Q.value = 3.5;
-    g.gain.value = 0.5; s.connect(f).connect(g).connect(this.out); s.start(t);
+    s.buffer = this.noise; f.type = 'lowpass'; f.frequency.value = (this.#foot ? 310 : 260) + Math.random() * 40; f.Q.value = 1.2;
+    g.gain.value = 0.55; s.connect(f).connect(g).connect(this.out); s.start(t);
   }
 }

@@ -1,8 +1,9 @@
 # Orange Wheels
 
-A website for the Orange Wheels indoor play areas. It opens on the shopfront. Scrolling walks you through the door and
-on from room to room, each one building itself out of clockwork, until the whole centre is seen from above as one wheel.
-Below the film are the locations with live opening times, ways to visit, birthdays, membership and common questions.
+A website for the Orange Wheels indoor play areas. It opens outside the shopfront. Scrolling walks you in through the
+door and on through the shop without a cut: O-Town, the windmill, soft play, the toddler corner, the café and the party
+room, then up through the roof until the whole shop is seen from above. Below the walk are the locations with live
+opening times, ways to visit, birthdays, membership and common questions.
 
 ## Run it
 
@@ -11,9 +12,24 @@ There is no build step and nothing to install. Serve the folder and open it:
     python3 -m http.server 8000 --directory orange-wheels
 
 Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`.
-Any static host will do. The whole site is about 76 MB, nearly all of it film. A visitor downloads one set of clips,
-wide (about 45 MB) or tall for phones (about 26 MB), two at a time, starting with the ones nearest to where they are.
-Until a clip arrives, still pictures stand in for it, with a soft cut between rooms.
+Any static host will do. The whole site is about 74 MB, nearly all of it film. A visitor loads one set, wide (about
+41 MB) or tall for phones (about 28 MB), two files at a time, starting with the ones nearest to where they are. The walk
+can start after the first 2 MB.
+
+## How the walk works
+
+The walk is seven stretches of film, one from each stop to the next. Each stretch ends on the exact frame the next one
+starts with, so together they are one unbroken shot. Every stretch comes twice:
+
+- `N.bin`, the sketch: small frames at 12 a second. It loads first and needs no video player, so the walk moves from the
+  start and on any browser. It also covers walking too fast for a video player.
+- `N.mp4`, the clip: full HD at 24 frames a second. It takes over once it has arrived.
+
+At a stop, the film gives way to a sharper still of the same view.
+
+The camera never skips. However far the page is scrolled, it walks the whole way there, faster the further it has to go.
+Let go of the scroll between two rooms and it carries on to the next one. If a stretch has not arrived yet, the walk
+waits for it and says how far along the download is.
 
 ## Where things are
 
@@ -21,12 +37,12 @@ Until a clip arrives, still pictures stand in for it, with a soft cut between ro
 | --- | --- |
 | `index.html` | Every word on the page, the opening hours (`data-hours`), prices and links |
 | `css/site.css` | All styling. The plain page comes first, then the film (`.film-on`) |
-| `js/journey.js` | Turns scroll into a place in the film; the words, the small wheel, the tour, the finale |
-| `js/film.js` | Loads the clips and draws the right frame |
-| `js/media.js` | Length, size and pacing curve of every clip |
+| `js/journey.js` | Turns scroll into a place in the walk; the words, the small map, the tour, the view from above |
+| `js/film.js` | Loads the film and draws the right frame |
+| `js/media.js` | Length, size and pacing curve of every stretch; the path on the map; where the names go at the end |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
-| `js/sound.js` | The music box and the ratchet, made in the browser. Off until asked for |
-| `media/wide`, `media/tall` | A still for each stop and a clip for each trip, landscape and portrait |
+| `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |
+| `media/wide`, `media/tall` | The stills, sketches and clips, landscape and portrait |
 
 To change opening hours, edit both the written line and `data-hours` beside it: seven entries, Monday to Sunday, on a
 24-hour clock. `24` is midnight and `25` is 1am the next day.
@@ -34,17 +50,20 @@ To change opening hours, edit both the written line and `data-hours` beside it: 
 ## Without motion or scripts
 
 With "reduce motion" switched on, or without JavaScript, the same page shows the rooms as large photographs one after
-another. Data saver keeps the scroll but uses the stills only.
+another. Data saver keeps the walk but loads the sketches only.
 
 ## The pictures
 
-The stills and clips are computer-generated from photographs of the real play areas, with nobody in them. Details can
-differ from any one branch, and the birthday set-up and the view from above are imagined. The footer says that they are
-computer-generated. The original photographs are not in this repository.
+The stills, the film and everyone in them are computer-generated, modelled on the real play areas. No real child or
+parent is shown. Every branch is laid out a little differently, so details will not match any one of them. The footer
+says so too. The photographs and drawings used as a guide are not in this repository.
 
-To replace a clip, keep it at 24 frames a second with a keyframe at least every 8 frames so that it can be scrubbed:
+To replace a stretch, keep the clip at 24 frames a second with a keyframe every 8 frames, so that it can be scrubbed:
 
-    ffmpeg -i shot.mov -an -c:v libx264 -crf 27 -preset slow -g 8 -bf 0 -pix_fmt yuv420p -movflags +faststart media/wide/3.mp4
+    ffmpeg -i shot.mov -an -c:v libx264 -crf 25 -preset slow -g 8 -bf 0 -pix_fmt yuv420p -movflags +faststart media/wide/3.mp4
 
-Then put its frame count and size in bytes into `js/media.js`. Its first and last frames should match the stills on
-either side.
+Make the sketch from the same film: every second frame as a WebP picture, 624 pixels wide (378 for `tall`). The `.bin`
+file is the number of frames, then the length of each in bytes (both as 32-bit little-endian integers), then the frames
+one after another. Then update that stretch in `js/media.js`: its frame count, the size of its sketch in bytes, and its
+curve, 17 points that say how far through the film to be at each sixteenth of the way. A straight line from 0 to 1 is a
+fine start. The first and last frames must match the stills on either side.
