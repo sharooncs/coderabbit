@@ -189,6 +189,7 @@ main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' /
 .ticks li { position: relative; padding-left: 32px; }
 .ticks li::before { content: ''; position: absolute; left: 0; top: .24em; width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--yellow) 0 11%, transparent 0 12.5%, var(--yellow) 0 23.5%, transparent 0 25%, var(--yellow) 0 36%, transparent 0 37.5%, var(--yellow) 0 48.5%, transparent 0 50%, var(--yellow) 0 61%, transparent 0 62.5%, var(--yellow) 0 73.5%, transparent 0 75%, var(--yellow) 0 86%, transparent 0 87.5%, var(--yellow) 0 98.5%, transparent 0); box-shadow: 0 0 0 2px var(--orange); }
 .party-band h2 + p { margin-top: 14px; }
+.party-band .btn { padding-inline: 18px; border-radius: 28px; font-size: 16px; line-height: 1.25; white-space: normal; text-align: center; text-wrap: balance; }
 .party-band h3 { margin-top: 38px; }
 .themes { margin-top: 10px; color: var(--yellow); font: 600 clamp(18px, 1.65vw, 22px)/1.35 var(--display); }
 .party-band .quiet { font-size: 19px; }
