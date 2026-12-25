@@ -17,6 +17,7 @@ export function places() {
     return { li, now, city: li.dataset.city, week: parse(li.dataset.hours), times: li.querySelector('details') };
   });
 
+  let asked = false;
   const update = () => {
     const pick = filter.querySelector('input:checked').value, date = new Date();
     let shown = 0, open = 0;
@@ -32,10 +33,11 @@ export function places() {
     for (const g of groups) g.hidden = !g.querySelector('li:not([hidden])');
     document.getElementById('open-count').textContent = open;
     none.hidden = shown > 0;
-    return shown;
+    const said = `${shown} ${shown === 1 ? 'location' : 'locations'} shown`;
+    if (asked && count.textContent !== said) count.textContent = said; // Read out, so only once someone has used the filter.
   };
   filter.hidden = false;
-  const refilter = () => { const n = update(); count.textContent = `${n} ${n === 1 ? 'location' : 'locations'} shown`; };
+  const refilter = () => { asked = true; update(); };
   filter.addEventListener('change', refilter);
   document.getElementById('show-all').addEventListener('click', () => {
     const all = document.getElementById('f-all');

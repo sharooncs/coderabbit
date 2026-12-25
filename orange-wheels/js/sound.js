@@ -29,9 +29,11 @@ export class Sound {
     this.out.gain.setTargetAtTime(this.on ? 0.55 : 0, this.ctx.currentTime, 0.15);
     return this.on;
   }
-  hush(hidden) {
-    if (!this.ctx || !this.on) return;
-    if (hidden) this.ctx.suspend(); else this.ctx.resume();
+  // Quiet while the page is out of sight. Says whether the sound is still on: a phone may not give it back.
+  async hush(hidden) {
+    if (!this.ctx || !this.on) return false;
+    try { await (hidden ? this.ctx.suspend() : this.ctx.resume()); } catch { if (!hidden) { this.on = false; clearInterval(this.timer); } }
+    return this.on;
   }
 
   #build() {

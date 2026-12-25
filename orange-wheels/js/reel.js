@@ -4,6 +4,7 @@
 
 const BUSY = 8;       // Frames given to the decoder at a time.
 const SPARE = 2;      // Frames kept behind the camera.
+const REST = [6, 8];  // Frames ready behind and ahead of a camera at rest. It may leave either way.
 // The film is meant to look the same as the photographs. Left to themselves, some browsers brighten its shadows.
 const COLOUR = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: false };
 const LEAD = 0.1;     // How far ahead of the camera to decode, in seconds.
@@ -65,6 +66,7 @@ export class Reel {
   aim(x, way, pace) {
     if (this.off || document.hidden) return;
     this.x = x;
+    this.still = pace === 0;
     const within = j => Math.max(0, Math.min(this.last, j)), n = within(Math.floor(x));
     // Faster than this device can decode: leave out the end of every group of frames, and start with one that can still be
     // ready when the camera gets there, rather than chase it.
@@ -75,9 +77,14 @@ export class Reel {
     const spare = SPARE + (late ? Math.min(14, Math.ceil(pace * 0.05)) : 0);
     this.from = way > 0 ? within(n - spare) : this.key(far);
     this.to = way > 0 ? far : within(n + spare);
-    for (const [j, frame] of this.frames) if (j < this.from || j > this.to) { frame.close(); this.frames.delete(j); }
     this.order = [];
     for (let j = first; way > 0 ? j <= far : j >= far; j += way) if (!late || j - this.key(j) < share) this.order.push(j);
+    if (this.still) {
+      this.from = within(n - REST[0]); this.to = within(n + REST[1]);
+      for (let j = n - 1; j >= this.from; j--) this.order.push(j);
+      for (let j = far + 1; j <= this.to; j++) this.order.push(j);
+    }
+    for (const [j, frame] of this.frames) if (j < this.from || j > this.to) { frame.close(); this.frames.delete(j); }
     this.feed();
   }
 
@@ -171,12 +178,12 @@ export class Reel {
     this.frames.clear();
   }
 
-  // What to show at x: the frames on either side of it, or else the nearest there is.
+  // What to show at x: the frames on either side of it, n and n + 1, one of them if that is all, or else the nearest there is.
   look(x) {
     const n = Math.floor(x), a = this.frames.get(n), b = this.frames.get(n + 1);
-    if (a && (b || x - n < 0.02)) return { a, b, mix: x - n, x };
+    if (a || b) return { a, b, n, t: x - n };
     let best;
     for (const j of this.frames.keys()) if (best === undefined || Math.abs(j - x) < Math.abs(best - x)) best = j;
-    return best === undefined ? null : { a: this.frames.get(best), mix: 0, x: best };
+    return best === undefined ? null : { a: this.frames.get(best), n: best, t: 0 };
   }
 }

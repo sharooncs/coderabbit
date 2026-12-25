@@ -22,15 +22,17 @@ The walk is seven stretches of film, one from each stop to the next. Each stretc
 starts with, so together they are one unbroken shot. Every stretch comes twice:
 
 - `N.mp4`, the clip: 1920 x 1080 for `wide` and 810 x 1440 for `tall`. `js/reel.js` takes the frames out of the file and
-  has them decoded one by one (WebCodecs), so the picture is always the exact one for where the camera is. When the
-  camera moves slowly, each frame melts into the next.
-- `N.bin`, the sketch: every third frame, small, as pictures. It loads first and needs no decoder, so the walk moves from
-  the start. It is all that browsers without WebCodecs get: Safari before 16.4 and Firefox before 130.
+  has them decoded one by one (WebCodecs). The camera is nearly always somewhere between two frames, so `js/paint.js` has
+  the graphics chip (WebGL) make the picture for exactly that place, by moving the pixels of the frames on either side.
+  Without a graphics chip, one frame melts into the next instead.
+- `N.bin`, the sketch: every third frame, small, as pictures, and after them how the picture moves from each frame of the
+  clip to the next. It loads first and needs no decoder, so the walk moves from the start. It is all that browsers without
+  WebCodecs get: Safari before 16.4 and Firefox before 130.
 
 There is no `<video>` on the page. A video player cannot follow a scroll: a brisk walk needs up to 200 frames a second,
 and phones will neither play nor seek that fast, which shows as stutter.
 
-At a stop, the film gives way to a sharper still of the same view.
+At a stop, once nothing moves, the film gives way to a sharper still of the same view.
 
 The camera never skips. However far the page is scrolled, it walks the whole way there, faster the further it has to go.
 The one exception is coming back up from the sections below the walk, where there is nothing to walk past. Let go of the
@@ -50,6 +52,7 @@ the page, so there the page catches up when the walk ends.
 | `js/icons.js` | The signs on the quick-select bar |
 | `js/film.js` | Loads the film and draws the right frame |
 | `js/reel.js` | Decodes the clips frame by frame |
+| `js/paint.js` | Makes the picture for any place between two frames |
 | `js/media.js` | Length, size and pacing curve of every stretch |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |
@@ -82,7 +85,11 @@ one film. There must be no B-frames:
 
 The more evenly the picture moves from frame to frame, the smoother a slow scroll looks. Make the sketch from the same
 film: every third frame as a WebP picture, 624 pixels wide (378 for `tall`). The `.bin` file is the number of frames, then
-the length of each in bytes (both as 32-bit little-endian integers), then the frames one after another. Then update that
+the length of each in bytes (both as 32-bit little-endian integers), then the frames one after another. After those comes
+the movement: for every frame of the clip but the last, a grid of 9 x 16 places (16 x 9 for `wide`), row by row, and for
+each place how far that part of the picture moves to the next frame, across and down. Both are one signed byte: 127 times
+the square root of ten times the distance, measured in widths of the picture. An optical flow tool such as OpenCV's gives
+these distances. A file without them works too, with frames melting into each other. Then update that
 stretch in `js/media.js`: its frame count, the size of its sketch in bytes, and its curve, which says how far through the
 film to be at evenly spaced points of the way. `[0, 1]` is a fine start. The first and last frames must match the stills on
 either side.
