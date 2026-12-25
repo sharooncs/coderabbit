@@ -306,7 +306,8 @@ class Store internal constructor(
     }
 
     init {
-        ensureMe(madeBefore21 = fromBefore20)
+        // The rules leave a stand-in out of what is loaded: this phone is still the one it saved.
+        ensureMe(loaded.standIn(_device.value.personId), madeBefore21 = fromBefore20)
         val known = readIdentity()
         // A move without an ID is either new (its founder's ID is made from the founding person, who is new) or from 2.0, when each
         // phone works out the same one from the founder it knows.
@@ -397,6 +398,9 @@ class Store internal constructor(
      * [DeviceInfo.helper] follows the person's role. Switching it by hand still
      * works as the old "helper mode" while this phone is the only one in the
      * move; once there are other people, roles are changed with [setRole].
+     * Switching it off makes the phone's person the Organiser only where the rules count that
+     * ([Roles]): in a move with no Organiser, its founder, one who had left it too. For anyone
+     * else there the switch only says what Home shows ([mirrorMe]).
      */
     fun setDevice(f: (DeviceInfo) -> DeviceInfo) = synchronized(lock) {
         val before = _device.value
@@ -421,7 +425,9 @@ class Store internal constructor(
             val t = now()
             if (asked.helper != before.helper && d.people.count { !it.removed } <= 1) {
                 val role = if (asked.helper) Role.HELPER else Role.ORGANISER
-                if (role != mine.role) mine = mine.copy(role = role, grants = mine.grants + grantOf(role, false, t, Actor(d, me).signature))
+                val next = mine.copy(role = role, removed = false, grants = mine.grants + grantOf(role, false, t, Actor(d, me).signature))
+                val counts = Roles(d.people.map { if (it.id == me.id) next else it }).now(me.id) == role to false
+                if (counts && (role != mine.role || mine.removed)) mine = next
             }
             if (mine != me) {
                 val saved = mine.copy(updatedAt = t)
@@ -461,8 +467,14 @@ class Store internal constructor(
      * Make sure this phone has a person, so that it is never nobody. Data from
      * before 2.0 has none: the phone then becomes an Organiser, or a Helper if
      * its old helper switch was on. Nobody appointed them, so the grant is an open one.
+     *
+     * In a move that has people an open grant made now does not count ([Roles]), whoever runs the
+     * move: the person is a stand-in, a Helper nobody has added yet, and never an Organiser. The
+     * rules leave a stand-in out of the people at every merge and every load, so a phone that was
+     * one already ([was]) goes on as the same one. What it holds in memory is then what it loads
+     * from disk, and what it did stays one person's.
      */
-    private fun ensureMe(restoring: Boolean = false, madeBefore21: Boolean = false) = synchronized(lock) {
+    private fun ensureMe(was: Person? = null, madeBefore21: Boolean = false) = synchronized(lock) {
         val dev = _device.value
         val d = _data.value
         if (d.person(dev.personId) == null) {
@@ -470,12 +482,14 @@ class Store internal constructor(
             if (dev.personId.isEmpty() && only != null && only.grants.firstOrNull()?.by == "") {
                 // The person was saved but not yet which phone it is: the app was closed in between.
                 writeDevice(dev.copy(personId = only.id))
+            } else if (was != null && d.people.isNotEmpty()) {
+                lastStamp.updateAndGet { maxOf(it, was.updatedAt) }
+                // Until 2.7 a stand-in could be saved as an Organiser.
+                _data.value = d.copy(people = d.people + was.copy(role = Role.HELPER, removed = false))
+                scheduleSave()
             } else {
                 val t = now()
-                // A phone that starts up holding a move with an Organiser in it, without knowing which of its people it is
-                // (its settings file was lost or damaged), does not make itself one: it gets the least rights until someone
-                // says who it is. Whoever restores a backup on purpose was allowed to, and comes in as before.
-                val role = if (dev.helper || (!restoring && d.hasOrganiser())) Role.HELPER else Role.ORGANISER
+                val role = if (dev.helper || d.people.isNotEmpty()) Role.HELPER else Role.ORGANISER
                 val wanted = dev.letter.trim().uppercase().ifBlank { "A" }
                 val letter = if (wanted in d.lettersInUse()) d.freeLetter(avoid = lettersElsewhere()) else wanted
                 // Data from before 2.0 being brought up to date gets its first person as 2.0 would have made it, without
@@ -498,11 +512,13 @@ class Store internal constructor(
      * settings, its letter and its block of label numbers. A phone that comes onto the list here
      * (one from before 2.1, the founder's, or one holding a copy of another phone's move) and
      * finds the person's letter in use by another of their phones gets a letter of its own.
+     * The phone of someone removed is left off it, unless the move has no Organiser: they may
+     * do everything there, and turn helper mode off to run it.
      */
     private fun ensureMyPhone() {
         val d = _data.value
         val p = d.person(_device.value.personId) ?: return
-        if (p.removed) return
+        if (p.removed && d.hasOrganiser()) return
         val mine = p.phones.firstOrNull { it.id == phone.id }
         var c = codes
         val letter = when {
@@ -547,13 +563,17 @@ class Store internal constructor(
         mirrorMe()
     }
 
-    /** This phone's own settings follow its person: the name, the letter, and the old helper switch. */
+    /**
+     * This phone's own settings follow its person: the name, the letter, and the old helper switch. In a move with no
+     * Organiser the switch is left as it is for anyone but the founder: it changes nobody's role there ([setDevice]).
+     */
     private fun mirrorMe() {
         val dev = _device.value
         val d = _data.value
         val p = d.person(dev.personId) ?: return
         val own = p.phones.firstOrNull { it.id == phone.id }?.letter?.ifBlank { null }
-        val next = dev.copy(name = p.name, letter = own ?: p.letter.ifBlank { dev.letter }, helper = d.roleOf(dev) == Role.HELPER)
+        val helper = if (!d.hasOrganiser() && d.roles().founder != p.id) dev.helper else d.roleOf(dev) == Role.HELPER
+        val next = dev.copy(name = p.name, letter = own ?: p.letter.ifBlank { dev.letter }, helper = helper)
         if (next != dev) writeDevice(next)
     }
 
@@ -1077,12 +1097,21 @@ class Store internal constructor(
      * WifiSync's `inviteFor` to bring their phone in. A blank [name] becomes "Helper 2" and the like.
      */
     fun addPerson(name: String, role: Role): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
-        if (actor.open) return@act Outcome.Refused(NOBODY_TO_ADD)
+        if (actor.open) return@act Outcome.Refused(whyNobodyAdded(d))
         val shown = name.trim().ifBlank { role.label + " " + (d.people.count { it.role == role } + 1) }
         val p = savePerson(Person(id = newId(), name = shown, role = role, letter = allotLetter(d), grants = listOf(grantOf(role, false, t, actor.signature))))
         events.say("added $shown as ${article(role)}", p.id)
         Outcome.Ok(p)
     }
+
+    /**
+     * Why this phone cannot change what [p] is in the move, or null when it can. With no Organiser there only what is granted
+     * to the founder counts ([Roles]): anything else would hold in memory alone, and be gone when the data is next read.
+     */
+    private fun Draft.whyNotGrant(p: Person): String? = if (actor.open && d.roles().founder != p.id) whyNobodyAdded(d) else null
+
+    /** Why nobody can be added to a move with no Organiser from this phone. Its founder can become one again ([setDevice]). */
+    private fun whyNobodyAdded(d: AppData): String = if (d.roles().founder == _device.value.personId) NOBODY_TO_ADD else NOT_ITS_FOUNDER
 
     private fun article(role: Role) = (if (role == Role.ORGANISER) "an " else "a ") + role.label
 
@@ -1090,6 +1119,7 @@ class Store internal constructor(
     fun setRole(personId: String, role: Role): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
         val p = d.person(personId)?.takeIf { !it.removed } ?: return@act Outcome.Refused("That person is not in the move.")
         if (p.role == role) return@act Outcome.Ok(p)
+        whyNotGrant(p)?.let { return@act Outcome.Refused(it) }
         if (lastOrganiser(p)) return@act Outcome.Refused("A move needs at least one Organiser. Make someone else an Organiser first.")
         val saved = grant(p, role, false)
         events.say("made ${p.name.ifBlank { "someone" }} ${article(role)}", p.id)
@@ -1099,6 +1129,7 @@ class Store internal constructor(
     /** Remove someone from the move. Their phone is refused when it next tries to sync. What they did stays. */
     fun removePerson(personId: String): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
         val p = d.person(personId)?.takeIf { !it.removed } ?: return@act Outcome.Refused("That person is not in the move.")
+        whyNotGrant(p)?.let { return@act Outcome.Refused(it) }
         if (lastOrganiser(p)) return@act Outcome.Refused("A move needs at least one Organiser. Make someone else an Organiser first.")
         val saved = grant(p, p.role, true)
         events.say("removed ${p.name.ifBlank { "someone" }}", p.id)
@@ -1109,6 +1140,7 @@ class Store internal constructor(
     fun restorePerson(personId: String): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
         val p = d.person(personId) ?: return@act Outcome.Refused("That person is not in the move.")
         if (!p.removed) return@act Outcome.Ok(p)
+        whyNotGrant(p)?.let { return@act Outcome.Refused(it) }
         val saved = grant(p, p.role, false)
         events.say("added ${p.name.ifBlank { "someone" }} back", p.id)
         Outcome.Ok(saved)
@@ -1211,7 +1243,8 @@ class Store internal constructor(
         } else if (joined != _identity.value) saveIdentity(_identity.value.withAliasesOf(joined))
         scheduleSave()
         writeDevice(if (another) dev.forAnotherMove(personId) else dev.copy(personId = personId))
-        mirrorMe()
+        // What this phone already knew can show that whoever added the person had no right to: see [mergeIn].
+        ensureMe()
         ensureMyPhone()
         forgetDeletedPhotos()
         Outcome.Ok(_data.value.person(personId) ?: target)
@@ -1250,7 +1283,8 @@ class Store internal constructor(
             val seen = maxOf(peer.updatedAt, peer.grants.maxOfOrNull { it.at } ?: 0L)
             lastStamp.updateAndGet { maxOf(it, seen) }
             _data.value = d.copy(people = people)
-            ensureMe()
+            ensureMe(d.standIn(_device.value.personId))
+            ensureMyPhone()
         }
         scheduleSave()
     }
@@ -1599,8 +1633,9 @@ class Store internal constructor(
             if (was.helperHere() && merged.helperHere()) merged = merged.withHelpersShareOf(was).withHelpersHiddenOf(was, dev.personId)
             _data.value = merged
             // What arrived can show that this phone's person was never rightly in the move (whoever added them had
-            // already lost the right to). The phone is not left as nobody: it goes on as a Helper nobody has added yet.
-            ensureMe()
+            // already lost the right to). The phone is not left as nobody: it goes on as a Helper nobody has added yet,
+            // the same one at every merge until an Organiser adds it.
+            ensureMe(was.standIn(dev.personId))
             giveWayOnLetter()
             ensureMyPhone()
         }
@@ -1612,19 +1647,21 @@ class Store internal constructor(
     /**
      * Replace everything with [other] (used for "restore and overwrite" and for erasing).
      * This is the raw replacement and is not checked against the rules: screens use [erase],
-     * and Backup checks before restoring. A phone whose person is not in [other] starts as a new one.
+     * and Backup checks before restoring. A phone whose person is not in [other] starts as a new one,
+     * or, if it was a stand-in and [other] has people, goes on as the same one ([ensureMe]).
      */
     fun replaceAll(other: AppData) {
         synchronized(lock) {
             val seen = maxStamp(other)
             lastStamp.updateAndGet { maxOf(it, seen) }
             val mine = _data.value.person(_device.value.personId)
+            val standIn = _data.value.standIn(_device.value.personId)
             var next = migrate(other)
             // An older copy of the move does not know what this phone's person has been granted since.
             // Whoever restores it stays who they are, so a phone cannot restore itself out of its own move.
             if (mine != null && next.person(mine.id) != null) next = next.copy(people = mergePeople(next.people, listOf(mine)))
             _data.value = next
-            ensureMe(restoring = true)
+            ensureMe(standIn)
         }
         scheduleSave()
     }
@@ -1681,13 +1718,15 @@ class Store internal constructor(
      *
      * Who the phone is afterwards: a phone whose own person is in the backup stays itself. A phone on
      * its own whose person is not in it takes the backup's move for its own ([restoreOntoLonePhone])
-     * when the backup has someone to become or an Organiser: it leaves its own move behind, as when
-     * joining one (its things go in, its person does not), and becomes the person whose phone made
-     * the backup ([madeBy]), or a Helper when that person is not in it or has been removed. With
-     * neither (a backup from before 2.0, say), the backup's move simply becomes this phone's, as
-     * before: there is nobody in it who could be misled. A phone that shares its move with others
-     * stays itself, and takes in nobody from the backup it does not know who gave themselves their
-     * role ([withoutTheSelfMade]): nobody ever let them into this move.
+     * when the backup has people in it: it leaves its own move behind, as when joining one (its
+     * things go in, its person does not), and becomes the person whose phone made the backup
+     * ([madeBy]), or a Helper when that person is not in it or has been removed. In a move with no
+     * Organiser it becomes that person even if they had taken themselves out of it: it is then what
+     * the phone that made the backup was, who may do everything there. With nobody in the backup
+     * (one from before 2.0, say), its move simply becomes this phone's, as before: there is nobody
+     * in it who could be misled. A phone that shares its move with others stays itself, and takes
+     * in nobody from the backup it does not know who gave themselves their role
+     * ([withoutTheSelfMade]): nobody ever let them into this move.
      *
      * Merged in, nothing on the phone is lost. With [replace] the phone goes back to the backup, but
      * who is in the move and every role change and removal since are kept, so a restore never gives
@@ -1698,12 +1737,10 @@ class Store internal constructor(
     internal fun restore(backup: AppData, replace: Boolean, helpersShare: Boolean = false, madeBy: String = "", identity: MoveIdentity? = null) {
         synchronized(lock) {
             val cur = _data.value
-            if (backup.person(_device.value.personId) == null && isAlone()) {
-                val maker = backup.person(madeBy)?.takeIf { !it.removed }
-                if (maker != null || backup.hasOrganiser()) {
-                    restoreOntoLonePhone(backup, replace, maker?.id, identity)
-                    return
-                }
+            if (backup.people.isNotEmpty() && backup.person(_device.value.personId) == null && isAlone()) {
+                val maker = backup.person(madeBy)?.takeIf { !it.removed || !backup.hasOrganiser() }
+                restoreOntoLonePhone(backup, replace, maker?.id, identity)
+                return
             }
             val incoming = if (cur.sharedHere()) backup.withoutTheSelfMade(cur) else backup
             // The same move, known by another ID on the phone that made the backup (both worked out from a move from 2.0).
@@ -1727,6 +1764,7 @@ class Store internal constructor(
                 }
             }
             replaceAll(next)
+            ensureMyPhone()
         }
     }
 
@@ -1735,7 +1773,7 @@ class Store internal constructor(
      * a phone does when it joins a move: it leaves its own move behind ([leavingOwnMove]), so what
      * it decided alone does not count there and what it deleted alone stays deleted, and it becomes
      * [personId], someone in the backup. With nobody to become, it goes on as a Helper nobody has
-     * added yet ([ensureMe]), for the backup's move has an Organiser, who can add it. With [replace]
+     * added yet ([ensureMe]), whom an Organiser of the backup's move, if it has one, can add. With [replace]
      * nothing of the phone's own is kept. The move's ID is the backup's ([identity]); a backup from
      * before 2.1 has its worked out from its founder.
      */
@@ -1854,9 +1892,10 @@ class Store internal constructor(
      * Let in a phone of this move whose person nobody added (one that restored a backup of it while
      * on its own, say), when this phone's person may add people and shows the plain code with new
      * phones let in: as a Helper, in this person's name, since what it says of itself counts for
-     * nothing (see [Roles]).
+     * nothing (see [Roles]). With no Organiser in the move nobody can add it, and it syncs as it is.
      */
     internal fun letIn(peer: Person): Outcome<Person> = act(Action.MANAGE_PEOPLE) {
+        if (actor.open) return@act Outcome.Refused(whyNobodyAdded(d))
         val base = d.person(peer.id) ?: peer
         val saved = savePerson(base.copy(role = Role.HELPER, grants = base.grants + grantOf(Role.HELPER, false, t, actor.signature)))
         events.say("let ${peer.name.ifBlank { "a phone" }} in as a Helper", peer.id)
@@ -1921,7 +1960,7 @@ class Store internal constructor(
         whyNotAdmitHelper(phoneId)?.let { return Outcome.Refused(it) }
         _data.value.phoneEntry(phoneId)?.let { return Outcome.Ok(it.first) }
         val added = act(Action.MANAGE_PEOPLE) {
-            if (actor.open) return@act Outcome.Refused(NOBODY_TO_ADD)
+            if (actor.open) return@act Outcome.Refused(whyNobodyAdded(d))
             val base = name.trim().ifBlank { "Helper" }
             val names = d.people.filter { !it.removed }.map { it.name.trim().lowercase() }.toSet()
             var shown = base
@@ -2050,7 +2089,10 @@ class Store internal constructor(
          * A move with no Organiser (a phone on its own in the old helper mode) has nobody who can let anyone in: a role given
          * there would count on no phone ([Roles]), and the person would be gone again once the move is read back.
          */
-        const val NOBODY_TO_ADD = "This move has no Organiser, so nobody can be added yet. Turn off helper mode in Settings first: you are then its Organiser."
+        const val NOBODY_TO_ADD = "This move has no Organiser, so nobody can be added or changed yet. Turn off helper mode in Settings first: you are then its Organiser."
+
+        /** The same for anyone but the move's founder: helper mode makes nobody else its Organiser ([setDevice]). */
+        const val NOT_ITS_FOUNDER = "This move has no Organiser, and only the person who started it can become one again, so nobody can be added or changed from this phone."
 
         /** What the screens say while the move's data cannot be written to the phone ([saveProblem]). */
         const val SAVE_FAILED = "Your latest changes could not be saved on this phone. HouseMove keeps them while it is open and keeps trying. Check the phone has free space."
@@ -2365,6 +2407,7 @@ class Store internal constructor(
         val p = d.person(personId)?.takeIf { !it.removed } ?: return@act Outcome.Refused("That person is not in the move.")
         if (p.role != Role.HELPER) return@act Outcome.Refused("Only a Helper is thanked this way. Change their role or remove them instead.")
         if (d.roles().thankedAt(p.id) != null) return@act Outcome.Ok(p)
+        whyNotGrant(p)?.let { return@act Outcome.Refused(it) }
         val saved = savePerson(p.copy(grants = p.grants + grantOf(p.role, false, t, actor.signature).copy(thanks = true)))
         events.say("said thank you to ${p.name.ifBlank { "a Helper" }}: done", p.id)
         Outcome.Ok(saved)
