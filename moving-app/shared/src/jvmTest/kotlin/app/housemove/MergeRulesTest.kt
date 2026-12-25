@@ -465,6 +465,313 @@ class MergeRulesTest {
         assertTrue(asha.data.value.waitingProposals().any { it.id == s.id })
     }
 
+    /** Pia, a third person who runs the move, whom Asha added. Every phone has heard of her. */
+    private fun pia(): Store {
+        val pia = joined(asha, "Pia", Role.ORGANISER)
+        for (p in listOf(omar, dee, hal)) sync(asha, p)
+        return pia
+    }
+
+    /** Is this task, or this cost, in no list and no count on this phone, and found nowhere by its id? */
+    private fun assertNowhere(phone: Store, id: String) {
+        val d = phone.data.value
+        assertNull(d.task(id))
+        assertNull(d.expense(id))
+        assertTrue(d.tasks.none { it.id == id } && d.expenses.none { it.id == id })
+        assertEquals(d.liveTasks.size, d.progress().tasks.total)
+    }
+
+    /**
+     * The same for a task and a cost. Asha removes Omar. His phone, not knowing, makes Pia a Decider. Pia, still an Organiser as far
+     * as her phone knows, and rightly so, makes a task and a cost. Her phone and Omar's take her for a Decider then, and no phone
+     * but theirs has the two; once the rest arrives, the demotion never counted, and both stand everywhere, ticked as she left them.
+     */
+    @Test
+    fun aTaskAndACostAreNotLostWhenARoleChangeBySomeoneAlreadyRemovedArrivesFirst() {
+        val pia = pia()
+        val piaId = pia.me!!.id
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        assertTrue(omar.setRole(piaId, Role.DECIDER).ok)
+        assertTrue(pia.saveTask(Task(id = "tape", title = "Buy tape", assignedTo = piaId)).ok)
+        assertTrue(pia.tick("tape").ok)
+        assertTrue(pia.saveCost(Expense(id = "boxes", title = "Boxes", amount = 12.5, planned = true)).ok)
+        // Pia's phone hears of the demotion only: from Omar's phone, which does not know he was removed.
+        sync(omar, pia)
+        for (phone in listOf(omar, pia)) {
+            assertEquals(Role.DECIDER, phone.data.value.person(piaId)!!.role)
+            assertNowhere(phone, "tape")
+            assertNowhere(phone, "boxes")
+        }
+        // Then the rest, from Asha's phone.
+        sync(asha, pia)
+        sync(asha, dee)
+        for (phone in listOf(asha, pia, dee)) {
+            val d = phone.data.value
+            assertEquals(Role.ORGANISER, d.person(piaId)!!.role)
+            assertEquals("Buy tape", d.task("tape")?.title)
+            assertTrue(d.task("tape")!!.done)
+            assertEquals(12.5, d.expense("boxes")!!.amount, 0.0)
+            assertTrue(d.expense("boxes")!!.planned)
+        }
+        assertEquals(asha.data.value.tasks.toSet(), pia.data.value.tasks.toSet())
+        assertEquals(asha.data.value.expenses.toSet(), pia.data.value.expenses.toSet())
+    }
+
+    /** Not only a new task or cost: a change to one that was there, and a deletion, are not lost to such news either. */
+    @Test
+    fun aChangeToATaskAndTheDeletionOfACostAreNotLostToSuchNewsEither() {
+        val pia = pia()
+        val piaId = pia.me!!.id
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        assertTrue(omar.setRole(piaId, Role.HELPER).ok)
+        assertTrue(pia.saveTask(pia.data.value.task("task")!!.copy(title = "Book a bigger van")).ok)
+        assertTrue(pia.tryDelete(pia.data.value.expense("cost")!!).ok)
+        sync(omar, pia)
+        // As far as these two know she could do neither, so what Asha made of both stands.
+        assertEquals("Book the van", omar.data.value.task("task")!!.title)
+        assertEquals("Book the van", pia.data.value.task("task")!!.title)
+        assertEquals(100.0, omar.data.value.expense("cost")!!.amount, 0.0)
+        sync(asha, pia)
+        sync(asha, dee)
+        for (phone in listOf(asha, pia, dee)) {
+            assertEquals("Book a bigger van", phone.data.value.task("task")!!.title)
+            assertNull(phone.data.value.expense("cost"))
+        }
+    }
+
+    /** Omar is removed and let back in. A phone that hears of the first only leaves out what he made since, and does not lose it. */
+    @Test
+    fun aCostMadeByAnOrganiserLetBackInIsNotLostWhenOnlyTheRemovalHasBeenHeardOf() {
+        val omarId = omar.me!!.id
+        assertTrue(asha.removePerson(omarId).ok)
+        sync(asha, dee)
+        assertTrue(asha.restorePerson(omarId).ok)
+        sync(asha, omar)
+        assertEquals(Role.ORGANISER, omar.myRole)
+        assertTrue(omar.saveCost(Expense(id = "boxes", title = "Boxes", amount = 12.5)).ok)
+        // What Dee's phone knows of the people, with Omar's work: news of the removal without that of his return.
+        val half = omar.data.value.copy(people = dee.data.value.people)
+        val left = merge(dee.data.value, half)
+        assertNull(left.expense("boxes"))
+        assertEquals(12.5, merge(left, asha.data.value).expense("boxes")!!.amount, 0.0)
+        assertEquals(12.5, merge(asha.data.value, left).expense("boxes")!!.amount, 0.0)
+    }
+
+    /**
+     * Omar, offline, makes a task and a cost and changes Asha's cost. Asha removes him; his phone, not knowing, changes all three once
+     * more, and another phone takes that in before either hears of the removal. Those last changes do not count, but what he and
+     * Asha made of them rightly is not lost with them: each goes back to what it said before.
+     */
+    @Test
+    fun whatStoodBeforeAChangeThatTurnsOutNotToCountStandsAgain() {
+        assertTrue(omar.saveTask(Task(id = "tape", title = "Buy tape")).ok)
+        assertTrue(omar.saveCost(Expense(id = "boxes", title = "Boxes", amount = 12.5)).ok)
+        assertTrue(omar.saveCost(omar.data.value.expense("cost")!!.copy(amount = 120.0)).ok)
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        assertTrue(omar.saveTask(omar.data.value.task("tape")!!.copy(title = "Buy glue")).ok)
+        assertTrue(omar.saveCost(omar.data.value.expense("boxes")!!.copy(amount = 99.0)).ok)
+        assertTrue(omar.tryDelete(omar.data.value.expense("cost")!!).ok)
+        sync(omar, dee)
+        assertEquals("Buy glue", dee.data.value.task("tape")!!.title)
+        assertEquals(99.0, dee.data.value.expense("boxes")!!.amount, 0.0)
+        assertNull(dee.data.value.expense("cost"))
+        sync(asha, dee)
+        for (phone in listOf(asha, dee)) {
+            assertEquals("Buy tape", phone.data.value.task("tape")?.title)
+            assertEquals(12.5, phone.data.value.expense("boxes")?.amount)
+            assertEquals(120.0, phone.data.value.expense("cost")?.amount)
+        }
+        assertEquals(asha.data.value.taskVersions, dee.data.value.taskVersions)
+        assertEquals(asha.data.value.costVersions, dee.data.value.costVersions)
+    }
+
+    /**
+     * Whatever order news arrives in. Things happen one after another: four people change one task and one cost, tick and pay
+     * them, change each other's roles and remove each other, each as if nobody had told them they may not, and a phone each
+     * tells of one. They sync in many random orders. The end is always the same: the newest version whose author
+     * was an Organiser at that time stands, or none when nobody who made one was, and the same others are kept.
+     */
+    @Test
+    fun theNewestRightfulVersionStandsWhateverOrderTheNewsArrivesIn() {
+        val who = listOf("asha", "omar", "pia", "dan")
+        var stood = 0
+        var newestDidNot = 0
+        var backAgain = 0
+        for (seed in 1L..400L) {
+            val rnd = Random(seed)
+            // Asha started the move and made Omar an Organiser; the other two are Organisers or Deciders.
+            val grants = who.withIndex().associate { (n, p) ->
+                p to arrayListOf(if (n == 0) Grant(Role.ORGANISER, at = 1) else Grant(if (n == 1) Role.ORGANISER else Role.entries[rnd.nextInt(2)], at = 1L + n, by = "asha"))
+            }
+            fun people() = who.map { p -> Person(p, p, grants = grants.getValue(p).toList()) }
+            val start = AppData(people = people())
+            val news = ArrayList<AppData>()
+            for (at in 10L..24L) {
+                val by = who[rnd.nextInt(4)]
+                val about = who[rnd.nextInt(4)]
+                val was = news.lastOrNull { it.tasks.isNotEmpty() } ?: start
+                // Their phone knows what they did themselves and that they were made an Organiser, if they ever were, but of nothing that ended it.
+                val theirs = start.copy(
+                    people = start.people.map { p -> p.copy(grants = (p.grants + grants.getValue(p.id).filter { it.by == by || (p.id == by && it.role == Role.ORGANISER && !it.removed) }).distinct()) },
+                )
+                when (rnd.nextInt(6)) {
+                    0, 1 -> {
+                        val g = Grant(Role.entries[rnd.nextInt(3)], removed = rnd.nextInt(4) == 0, at = at, by = by)
+                        grants.getValue(about) += g
+                        news += theirs.copy(people = theirs.people.map { if (it.id == about) it.copy(grants = it.grants + g) else it })
+                    }
+                    2 -> if (was.tasks.isNotEmpty()) news += theirs.copy(
+                        tasks = was.tasks.map { t -> t.copy(done = !t.done, updatedAt = at).let { it.copy(doneBy = Stamp(by, at, it.doneSum())) } },
+                        expenses = was.expenses.map { e -> e.copy(planned = !e.planned, updatedAt = at).let { it.copy(paidBy = Stamp(by, at, it.paidSum())) } },
+                    )
+                    else -> news += theirs.copy(
+                        tasks = listOf(Task(id = "t", title = "as of $at", deleted = rnd.nextInt(6) == 0, assignedTo = about, updatedAt = at).let { it.copy(planBy = Stamp(by, at, it.planSum()), doneBy = Stamp(sum = it.doneSum())) }),
+                        expenses = listOf(Expense(id = "e", title = "as of $at", amount = at.toDouble(), updatedAt = at).let { it.copy(costBy = Stamp(by, at, it.costSum()), paidBy = Stamp(by, at, it.paidSum())) }),
+                    )
+                }
+            }
+            // Who had the right when, by the test's own reading of the rule.
+            val book = RoleBook(people())
+            val made = news.flatMap { it.tasks }.sortedBy { it.planBy.at }
+            val rightful = made.lastOrNull { book.at(it.planBy.by, it.planBy.at) == Role.ORGANISER }
+            if (rightful != null) stood++
+            if (rightful != null && rightful.title != made.last().title) newestDidNot++
+
+            fun said(d: AppData) = listOf(d.tasks, d.expenses, d.taskVersions, d.costVersions)
+            // What each version says and who made it, without whether it was ticked or paid and when it was last changed.
+            fun versions(d: AppData) = listOf(d.taskVersions, d.tasks).flatten().map { Triple(it.title, it.deleted, it.planBy) } to listOf(d.costVersions, d.expenses).flatten().map { Triple(it.title, it.amount, it.costBy) }
+            fun refused(d: AppData) = d.refusedChanges().filter { it.what == "task" || it.what == "cost" }.toSet()
+            val ends = (1..6).map {
+                // A heap of phones, any two of which sync until one knows all; now and then one that was synced with syncs again later.
+                val heap = ArrayList(news.shuffled(rnd))
+                while (heap.size > 1) {
+                    val x = heap.removeAt(rnd.nextInt(heap.size))
+                    val y = heap[rnd.nextInt(heap.size)]
+                    val both = merge(x, y)
+                    assertEquals("seed $seed: the same again changes nothing", both, merge(both, y))
+                    assertEquals("seed $seed: nor the other way round", said(both), said(merge(y, x)))
+                    if (rightful != null && listOf(x, y).any { d -> d.taskVersions.any { v -> v.title == rightful.title } } && both.tasks.any { v -> v.title == rightful.title }) backAgain++
+                    if (rnd.nextInt(3) > 0) heap.remove(y)
+                    heap += both
+                }
+                heap.single()
+            }
+            for (end in ends) {
+                assertEquals("seed $seed", rightful?.title, end.tasks.singleOrNull()?.title)
+                assertEquals("seed $seed", rightful?.title, end.expenses.singleOrNull()?.title)
+                assertEquals("seed $seed", rightful == null || rightful.deleted, end.task("t") == null)
+                assertEquals("seed $seed: another order", versions(ends[0]), versions(end))
+                assertEquals("seed $seed: another order", refused(ends[0]), refused(end))
+            }
+            // Those six phones have heard the same in another order each. Once they have synced they hold the same, ticks and times too.
+            val synced = ends.reduce(::merge)
+            for (end in ends) assertEquals("seed $seed: once they have synced", said(synced), said(merge(end, synced)))
+        }
+        // The runs are about something: often the newest change does not count, and often one that was left out stands again.
+        assertTrue("$stood stood, in $newestDidNot of them not the newest, and one stood again $backAgain times", stood > 300 && newestDidNot > 50 && backAgain > 200)
+    }
+
+    /** What is left out is still a cost, or a version of one: no Helper's phone is ever sent it, and one that held some lets it go. */
+    @Test
+    fun theOtherVersionsOfACostAreNotSentToHelpers() {
+        val pia = pia()
+        assertTrue(asha.saveCost(asha.data.value.expense("cost")!!.copy(amount = 130.0)).ok)
+        assertTrue(pia.saveTask(pia.data.value.task("task")!!.copy(title = "Book a bigger van")).ok)
+        for (p in listOf(pia, dee, hal, omar)) sync(asha, p)
+        for (phone in listOf(asha, omar, dee, pia)) {
+            assertEquals(listOf(100.0), phone.data.value.costVersions.map { it.amount })
+            assertEquals(listOf("Book the van"), phone.data.value.taskVersions.map { it.title })
+        }
+        assertTrue(hal.data.value.costVersions.isEmpty())
+        assertEquals(listOf("Book the van"), hal.data.value.taskVersions.map { it.title })
+        assertFalse(hal.data.value.holdsHidden(hal.me!!.id))
+        // Whatever the other phone sent it, too.
+        hal.mergeIn(asha.data.value)
+        assertTrue(hal.data.value.costVersions.isEmpty())
+        // Pia is made a Helper. Her phone keeps what it holds until an Organiser's phone has it all.
+        assertTrue(asha.setRole(pia.me!!.id, Role.HELPER).ok)
+        sync(asha, pia)
+        assertEquals(Role.HELPER, pia.myRole)
+        assertEquals(1, pia.data.value.costVersions.size)
+        assertTrue(pia.data.value.holdsHidden(pia.me!!.id))
+        val sent = pia.data.value
+        // One it has not sent yet stays, with the cost it belongs to.
+        assertEquals(sent.costVersions, sent.withoutHiddenFor("pia").keepingUnsent(sent, sent.copy(expenses = emptyList(), costVersions = emptyList()), "pia").costVersions)
+        assertTrue(pia.fullSyncDone(asha.me!!.id, sent))
+        assertTrue(pia.data.value.costVersions.isEmpty() && pia.data.value.expenses.isEmpty())
+        assertEquals(1, asha.data.value.costVersions.size)
+    }
+
+    /** Nothing is kept where no news can matter: with one Organiser, for a forged change, and of the tasks and costs of a move a phone leaves behind. */
+    @Test
+    fun noOtherVersionsAreKeptWhereNoNewsCanMakeThemStand() {
+        val alone = store()
+        alone.saveTask(Task(id = "own", title = "Mow the lawn"))
+        alone.saveCost(Expense(id = "own-cost", title = "Petrol", amount = 9.0))
+        alone.saveTask(alone.data.value.task("own")!!.copy(title = "Mow both lawns"))
+        assertTrue(alone.data.value.taskVersions.isEmpty())
+        // It joins this move: what it planned for itself is not the move's, and stays on no phone of it.
+        val lea = asha.addPerson("Lea", Role.DECIDER).valueOrNull()!!
+        val offered = alone.offerFor(lea.id)
+        assertTrue(alone.joinAs(lea.id, asha.data.value).ok)
+        asha.mergeIn(offered)
+        sync(asha, alone)
+        // A Helper's phone invents a task and a Decider's a cost too: nobody ever made either of them an Organiser.
+        fun forge(phone: Store, id: String) = phone.update { d ->
+            val t = phone.now()
+            val by = phone.me!!.id
+            d.copy(
+                tasks = d.tasks + Task(id = id, title = "Buy me lunch", updatedAt = t).let { it.copy(planBy = Stamp(by, t, it.planSum()), doneBy = Stamp(sum = it.doneSum())) },
+                expenses = if (phone === hal) d.expenses
+                else d.expenses + Expense(id = id, title = "Lunch", amount = 9.0, updatedAt = t).let { it.copy(costBy = Stamp(by, t, it.costSum()), paidBy = Stamp(sum = it.paidSum())) },
+            )
+        }
+        forge(hal, "hals")
+        forge(dee, "dees")
+        for (round in 1..2) for (p in listOf(hal, dee, omar, alone)) sync(asha, p)
+        for (phone in listOf(asha, omar, dee, hal, alone)) {
+            for (id in listOf("own", "own-cost", "hals", "dees")) assertNowhere(phone, id)
+            assertTrue(phone.data.value.taskVersions.isEmpty())
+            assertTrue(phone.data.value.costVersions.isEmpty())
+        }
+    }
+
+    /** A phone with an older HouseMove knows nothing of other versions and sends none. The phones that keep them lose nothing by syncing with it. */
+    @Test
+    fun aPhoneThatKeepsNoOtherVersionsTakesNoneAway() {
+        val pia = pia()
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        assertTrue(omar.setRole(pia.me!!.id, Role.DECIDER).ok)
+        assertTrue(pia.saveTask(Task(id = "tape", title = "Buy tape")).ok)
+        sync(omar, pia)
+        assertNowhere(pia, "tape")
+        fun older(d: AppData) = d.copy(taskVersions = emptyList(), costVersions = emptyList())
+        pia.mergeIn(older(pia.data.value))
+        pia.mergeIn(older(omar.data.value))
+        sync(asha, pia)
+        assertEquals("Buy tape", asha.data.value.task("tape")?.title)
+    }
+
+    /** A change noted as turned away on news that was not the whole of it is not on the Organisers' list any more once it stands. */
+    @Test
+    fun aChangeThatStandsAfterAllIsNoLongerListedAsRefused() {
+        val pia = pia()
+        assertTrue(asha.removePerson(omar.me!!.id).ok)
+        assertTrue(omar.setRole(pia.me!!.id, Role.DECIDER).ok)
+        assertTrue(pia.saveTask(Task(id = "tape", title = "Buy tape")).ok)
+        assertTrue(pia.saveCost(Expense(id = "boxes", title = "Boxes", amount = 12.5)).ok)
+        sync(omar, pia)
+        assertEquals(setOf("task", "cost"), omar.data.value.refusedChanges().map { it.what }.toSet())
+        // Omar's own last change never counts, and stays on the list.
+        assertTrue(omar.saveTask(omar.data.value.task("task")!!.copy(title = "Cancel the van")).ok)
+        sync(omar, dee)
+        sync(asha, pia)
+        sync(asha, dee)
+        assertEquals("Buy tape", asha.data.value.task("tape")?.title)
+        assertEquals("Book the van", asha.data.value.task("task")?.title)
+        assertEquals(listOf("task" to "task"), asha.data.value.refusedChanges().map { it.what to it.targetId })
+    }
+
     @Test
     fun aSecondRunOfTheSameSyncChangesNothing() {
         dee.suggestDecision(sofa, Disposition.SELL)

@@ -3,7 +3,7 @@ package app.housemove.data
 /*
  * What Helpers are not sent, and handing sold or donated things over.
  *
- * Helpers are not sent: costs and cost suggestions, receipts and serial-label photos (as in 2.0), and since
+ * Helpers are not sent: costs (nor their other versions) and cost suggestions, receipts and serial-label photos (as in 2.0), and since
  * 2.1 an item's [Hidden] record (value, make, model, serial number, dates, asking price, what it sold for),
  * the refused changes kept for Organisers, and the amounts to collect at hand-overs other than their own.
  * Whole records are left out, never single fields, so a Helper's copy of an item can never blank any of these
@@ -51,6 +51,7 @@ internal fun AppData.withHelpersHiddenOf(was: AppData, me: String): AppData {
  */
 fun AppData.withoutHiddenFor(me: String): AppData = copy(
     expenses = emptyList(),
+    costVersions = emptyList(),
     photos = photos.filter { it.kind !in HIDDEN_FROM_HELPERS },
     proposals = proposals.filter { it.kind != ProposalKind.COST },
     hidden = emptyList(),
@@ -74,6 +75,8 @@ internal fun AppData.keepingUnsent(held: AppData, sent: AppData, me: String): Ap
     }
     return copy(
         expenses = back(expenses, held.expenses, sent.expenses, { true }),
+        // Several versions of a cost have its id, so these are told apart whole.
+        costVersions = held.costVersions - sent.costVersions.toSet(),
         photos = back(photos, held.photos, sent.photos, { it.kind in HIDDEN_FROM_HELPERS }, { it.by == me && me.isNotEmpty() }),
         proposals = back(proposals, held.proposals, sent.proposals, { it.kind == ProposalKind.COST }),
         hidden = back(hidden, held.hidden, sent.hidden, { true }),
@@ -84,7 +87,7 @@ internal fun AppData.keepingUnsent(held: AppData, sent: AppData, me: String): Ap
 
 /** Does this phone hold anything a Helper is not sent? */
 fun AppData.holdsHidden(me: String): Boolean =
-    expenses.isNotEmpty() || hidden.isNotEmpty() || refused.isNotEmpty() || photos.any { it.kind in HIDDEN_FROM_HELPERS } ||
+    expenses.isNotEmpty() || costVersions.isNotEmpty() || hidden.isNotEmpty() || refused.isNotEmpty() || photos.any { it.kind in HIDDEN_FROM_HELPERS } ||
         proposals.any { it.kind == ProposalKind.COST } || collect.any { it.to != me || item(it.id)?.handoverTo != me }
 
 /** Why this phone may not make a backup, in words for the screen, or null when it may. Helpers cannot make backups. */

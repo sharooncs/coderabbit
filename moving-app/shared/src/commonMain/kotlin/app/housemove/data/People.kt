@@ -437,6 +437,7 @@ internal fun AppData.withHelpersShareOf(was: AppData): AppData {
     val suggestionIds = proposals.map { it.id }.toSet()
     return copy(
         expenses = was.expenses,
+        costVersions = was.costVersions,
         photos = photos.mapNotNull { if (it.kind in HIDDEN_FROM_HELPERS) photosWere[it.id] else it } + photosWere.values.filter { it.id !in photoIds },
         proposals = proposals.mapNotNull { if (it.kind == ProposalKind.COST) suggestionsWere[it.id] else it } + suggestionsWere.values.filter { it.id !in suggestionIds },
     )
@@ -453,6 +454,7 @@ fun AppData.visibleTo(role: Role?): AppData =
     if (role != Role.HELPER) this
     else copy(
         expenses = emptyList(),
+        costVersions = emptyList(),
         photos = photos.filter { it.kind !in HIDDEN_FROM_HELPERS },
         proposals = proposals.filter { it.kind != ProposalKind.COST },
     )

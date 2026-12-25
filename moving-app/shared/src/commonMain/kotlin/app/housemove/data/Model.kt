@@ -714,6 +714,16 @@ data class AppData(
     val refused: List<RefusedChange> = emptyList(),
     /** The move's internet mailbox, from 2.5 (an Organiser sets it); empty, and not written, while there is none. */
     val mailbox: MailboxSetting = MailboxSetting(),
+    /**
+     * The other versions of the [tasks] and [expenses]: what each said before, and what someone who seems to have had no
+     * right to made of it. They are in no list and no rule goes by them. Every merge works out afresh which version stands
+     * (see [mergeVersions]), because news of who had which role when may still be on its way: a version left out today can
+     * stand tomorrow, and the one that stands can turn out not to count. Several versions of a record have its id. Empty,
+     * and not written, in a move that has only ever had one Organiser. An older HouseMove (2.7 and before) takes no notice of
+     * them and sends none, which takes nothing away here. [costVersions] are costs: Helpers are not sent them.
+     */
+    val taskVersions: List<Task> = emptyList(),
+    val costVersions: List<Expense> = emptyList(),
 ) {
     /** Look-ups over the records that belong to items and boxes, made once per dataset. Not saved or compared. */
     internal val index: RecordIndex by lazy { RecordIndex(this) }

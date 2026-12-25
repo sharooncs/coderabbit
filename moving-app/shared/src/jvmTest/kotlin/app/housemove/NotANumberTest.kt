@@ -210,6 +210,7 @@ class NotANumberTest {
         proposals = listOf(Proposal(id = "p", expense = Expense(id = "e2", amount = 5.0))),
         hidden = listOf(Hidden(id = "i")),
         collect = listOf(Collect(id = "i")),
+        costVersions = listOf(Expense(id = "e", amount = 8.0)),
     )
 
     /** What lets a test hold NaN in data, which the app's own JSON never reads. */
@@ -223,7 +224,7 @@ class NotANumberTest {
             setOf(
                 "move.vanCapacityM3", "rooms[0].doorWidthCm", "items[0].price", "items[0].widthCm", "items[0].depthCm", "items[0].heightCm",
                 "items[0].value", "items[0].soldFor", "expenses[0].amount", "proposals[0].price", "proposals[0].expense.amount",
-                "hidden[0].value", "hidden[0].price", "hidden[0].soldFor", "collect[0].amount",
+                "hidden[0].value", "hidden[0].price", "hidden[0].soldFor", "collect[0].amount", "costVersions[0].amount",
             ),
             paths.toSet(),
         )

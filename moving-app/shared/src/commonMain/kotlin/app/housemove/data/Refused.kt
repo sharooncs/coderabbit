@@ -35,9 +35,18 @@ internal class Refusals(@Suppress("UNUSED_PARAMETER") roles: Roles) {
     fun into(known: List<RefusedChange>): List<RefusedChange> = if (found.isEmpty()) known else mergeList(known, found.values.toList())
 }
 
-/** Changes refused at a merge that no Organiser has dismissed yet, newest first. For Organisers' Home. */
-fun AppData.refusedChanges(): List<RefusedChange> =
-    refused.filter { !it.deleted }.sortedWith(compareByDescending<RefusedChange> { it.at }.thenBy { it.id })
+/**
+ * Changes refused at a merge that no Organiser has dismissed yet, newest first. For Organisers' Home. A change to a task or a
+ * cost that turned out to be an Organiser's after all, once the rest of the news arrived, was kept and counts
+ * ([mergeVersions]), so it is not among them.
+ */
+fun AppData.refusedChanges(): List<RefusedChange> {
+    val open = refused.filter { !it.deleted }
+    if (open.isEmpty()) return open
+    val roles = roles()
+    return open.filter { !((it.what == "task" || it.what == "cost") && roles.organiserAt(it.by, it.at)) }
+        .sortedWith(compareByDescending<RefusedChange> { it.at }.thenBy { it.id })
+}
 
 /**
  * A refused change in words: "Sam's phone tried to mark Sofa sold; Sam is a Helper." The thing is named as it
