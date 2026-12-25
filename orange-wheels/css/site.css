@@ -66,6 +66,7 @@ html:not(.film-on) .top nav > a { text-shadow: none; }
 #canvas, .shade, .load { display: none; }
 .room { position: relative; display: grid; align-items: end; min-height: 100vh; min-height: 100svh; color: #fff; }
 .room > picture, .room > picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.soon .room:not(#entrance) > picture img, .later > picture img { display: none; } /* Not loaded until the walk can start. */
 .room:not(.above)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(12 9 6 / .86), rgb(12 9 6 / .5) 34%, transparent 66%); }
 .words { position: relative; z-index: 1; max-width: calc(610px + var(--gutter) * 2); padding: 0 var(--gutter) clamp(34px, 7vh, 80px); }
 .words h1, .words h2 { font-size: clamp(38px, min(5.6vw, 10vh), 80px); }
@@ -106,7 +107,7 @@ html:not(.film-on) .above > picture { display: none; }
 .film-on .btn { text-shadow: none; }
 
 .film-on .above { background: none; }
-.film-on .above .words { top: 0; visibility: hidden; display: grid; align-content: center; padding-block: 90px 40px; text-shadow: none; }
+.film-on .above .words { top: 0; display: grid; align-content: center; padding-block: 90px 40px; text-shadow: none; }
 .film-on .above .words h2 { font-size: clamp(46px, min(7vw, 13vh), 104px); }
 .spots li { position: absolute; left: 0; top: 0; opacity: 0; }
 .spots a { display: block; padding: 4px 13px; border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 800; font-size: 15px; white-space: nowrap; text-decoration: none; box-shadow: 0 3px 10px rgb(0 0 0 / .34); transition: background .2s; }
@@ -118,6 +119,7 @@ html:not(.film-on) .above > picture { display: none; }
 /* ---- The small map: where you are, and a list of the rooms */
 .map { position: fixed; z-index: 15; right: max(3vw, 14px); top: 50%; display: grid; justify-items: end; gap: 12px; transform: translateY(-50%); transition: opacity .35s, visibility .35s; }
 .map.away { opacity: 0; visibility: hidden; }
+.map:has(#rooms:not([hidden])) { z-index: 25; } /* The open list goes over the menu. */
 #turn { display: flex; align-items: center; color: #fff; font-weight: 800; }
 #here { padding: 5px 14px 5px 16px; border-radius: 99px 0 0 99px; background: rgb(12 9 6 / .78); }
 .tile { position: relative; display: block; width: 92px; padding: 5px; border-radius: 14px; background: var(--paper); box-shadow: 0 6px 22px rgb(0 0 0 / .5); }
@@ -298,4 +300,7 @@ footer > img { width: 100%; aspect-ratio: 16 / 9; max-height: 100vh; object-fit:
   .words .btn { min-height: 44px; padding: 4px 14px; font-size: 15px; }
   .film-on .room:not(.above) .words { padding-bottom: 12px; }
 }
+/* The plain page in a small window or at high zoom: taller rooms, and the plan under its words. */
+@media (max-height: 420px) { html:not(.film-on) .room:not(.above) { min-height: 400px; } .room:not(.above)::after { background: linear-gradient(to top, rgb(12 9 6 / .88), rgb(12 9 6 / .66) 40%, rgb(12 9 6 / .4) 66%, transparent 88%); } }
+@media (max-width: 680px) { html:not(.film-on) .above { grid-template-columns: minmax(0, 1fr); } html:not(.film-on) .above .words { padding-top: 40px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

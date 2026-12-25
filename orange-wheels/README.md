@@ -14,7 +14,7 @@ There is no build step and nothing to install. Serve the folder and open it:
 Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`.
 Any static host will do. The whole site is about 74 MB, nearly all of it film. A visitor loads one set, wide (about
 41 MB) or tall for phones (about 28 MB), two files at a time, starting with the ones nearest to where they are. The walk
-can start after the first 2 MB.
+can start after about the first 2.5 MB.
 
 ## How the walk works
 
@@ -23,12 +23,14 @@ starts with, so together they are one unbroken shot. Every stretch comes twice:
 
 - `N.bin`, the sketch: small frames at 12 a second. It loads first and needs no video player, so the walk moves from the
   start and on any browser. It also covers walking too fast for a video player.
-- `N.mp4`, the clip: full HD at 24 frames a second. It takes over once it has arrived.
+- `N.mp4`, the clip: 24 frames a second, 1920 x 1080 for `wide` and 810 x 1440 for `tall`. It takes over once it has
+  arrived.
 
 At a stop, the film gives way to a sharper still of the same view.
 
 The camera never skips. However far the page is scrolled, it walks the whole way there, faster the further it has to go.
-Let go of the scroll between two rooms and it carries on to the next one. If a stretch has not arrived yet, the walk
+The one exception is coming back up from the sections below the walk, where there is nothing to walk past. Let go of the
+scroll between two rooms and it carries on to the next one. If a stretch has not arrived yet, the walk
 waits for it and says how far along the download is.
 
 ## Where things are
@@ -49,8 +51,8 @@ To change opening hours, edit both the written line and `data-hours` beside it: 
 
 ## Without motion or scripts
 
-With "reduce motion" switched on, or without JavaScript, the same page shows the rooms as large photographs one after
-another. Data saver keeps the walk but loads the sketches only.
+With "reduce motion" switched on, without JavaScript, or in a window too small to hold the words (such as a page zoomed
+to 400%), the same page shows the rooms as large photographs one after another. Data saver keeps the walk but loads the sketches only.
 
 ## The pictures
 

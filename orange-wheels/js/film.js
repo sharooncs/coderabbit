@@ -15,12 +15,13 @@ const APPLE_TOUCH = navigator.maxTouchPoints > 1 && /iP(hone|ad|od)|Mac/.test(na
 const KINDS = ['sketch', 'clip'];
 
 export class Film {
-  constructor(canvas, stills, { redraw, progress }) {
+  constructor(canvas, stills, { redraw, progress, begin }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.stills = stills;
     this.redraw = redraw;
     this.progress = progress;
+    this.begin = begin; // Called once the first sketch is in and the walk can start.
     this.look = { x: 0, y: 0 };
     this.set = null;
     this.paused = false;
@@ -50,19 +51,22 @@ export class Film {
     this.redraw();
   }
 
-  // ---- loading, two files at a time: the sketch underfoot and the next one, then clips, nearest first.
+  // ---- loading: the sketch underfoot alone, then two files at a time, nearest first and sketches before clips.
   load() {
     if (this.paused) return;
-    while (this.active < 2) {
+    const rough = this.hurried && this.shots.some(s => ['idle', 'loading'].includes(s.files.sketch.state));
+    while (this.active < (this.begun ? 2 : 1)) {
       const at = Math.floor(this.at ?? 0);
       const next = this.shots.flatMap((s, i) => KINDS.map(kind => ({ file: s.files[kind], kind, rank: this.rank(i, at) + (kind === 'clip' ? 1.6 : 0) })))
-        .filter(({ file, kind }) => file.state === 'idle' && !(this.light && kind === 'clip')).sort((a, b) => a.rank - b.rank)[0];
+        .filter(({ file, kind }) => file.state === 'idle' && !((this.light || rough) && kind === 'clip')).sort((a, b) => a.rank - b.rank)[0];
       if (!next) return;
       this.fetchFile(next.file, next.kind);
     }
   }
   // Once the reader is past the walk, no more of it is fetched unless they come back.
   pause(on) { if (on !== this.paused) { this.paused = on; this.load(); } }
+  // While the walk is waiting, or has far to go, the clips wait too and every sketch comes first.
+  hurry(on) { if (on !== this.hurried) { this.hurried = on; this.load(); } }
   each(f) { for (const s of this.shots) for (const k of KINDS) f(s.files[k]); }
   retry() { this.each(f => { if (f.state === 'failed') { f.state = 'idle'; f.tries = 0; } }); this.load(); }
   rank(i, at) { return i >= at ? i - at : (at - i) * 2 + 0.5; }
@@ -74,6 +78,7 @@ export class Film {
     try {
       const res = await fetch(file.src, { signal });
       if (!res.ok) throw new Error(`${file.src}: ${res.status}`);
+      file.size = Number(res.headers.get('content-length')) || 0;
       const parts = [], reader = res.body.getReader();
       for (;;) {
         const { done, value } = await reader.read();
@@ -95,6 +100,7 @@ export class Film {
       else console.warn(err);
     }
     this.active--;
+    if (!this.begun) { this.begun = true; this.begin(); }
     this.progress();
     this.redraw();
     this.load();
@@ -163,7 +169,7 @@ export class Film {
     v.currentTime = Math.min((frame + 0.5) / FPS, v.duration - 0.001);
   }
 
-  // The nearest sketch frame that is decoded, while the right one and those just ahead are being decoded.
+  // The nearest sketch frame that is decoded, and its time in the film. The right one and those just ahead get decoded meanwhile.
   sketch(shot, t, ahead) {
     const list = shot.files.sketch.frames;
     if (!list) return null;
@@ -175,11 +181,16 @@ export class Film {
       createImageBitmap(list[j]).then(b => { if (shot.bitmaps === made) { made[j] = b; this.redraw(); } else b.close(); }, () => {});
     }
     for (let j = 0; j < made.length; j++) if (made[j] && Math.abs(j - n) > 12) { made[j].close(); made[j] = undefined; }
-    for (let d = 0; d <= 12; d++) if (made[n - d * ahead] || made[n + d * ahead]) return made[n - d * ahead] || made[n + d * ahead];
+    for (let d = 0; d <= 12; d++) for (const j of [n - d * ahead, n + d * ahead]) if (made[j]) return { frame: made[j], time: j / (list.length - 1) * (shot.frames - 1) / FPS };
     return null;
   }
 
-  percent(at) { const s = this.shots[Math.min(Math.floor(at), this.shots.length - 1)]; return Math.min(99, Math.round(100 * s.files.sketch.got / s.sketch)); }
+  // How much has arrived of what the walk is waiting for: the sketch or, if that cannot be had, the clip. '' if unknown.
+  percent(at) {
+    const shot = this.shots[Math.min(Math.floor(at), this.shots.length - 1)], { sketch, clip } = shot.files;
+    const [got, size] = sketch.tries ? [clip.got, clip.size] : [sketch.got, shot.sketch];
+    return size ? `${Math.min(99, Math.round(100 * got / size))}%` : '';
+  }
 
   // Whether the stretch being walked can be shown moving. The walk waits for it, for a moment, rather than skip ahead.
   canWalk(at) {
@@ -229,13 +240,16 @@ export class Film {
 
     const still = (t < 0.5 || !this.stills[i + 1] ? this.stills[i] : this.stills[i + 1]);
     // The clip, unless it has fallen behind. Then the sketch, until the clip has caught up for good.
-    const lag = shot.video && shot.seen ? Math.abs(shot.video.currentTime - along(shot, t) * (shot.frames - 1) / FPS) : Infinity;
+    const want = along(shot, t) * (shot.frames - 1) / FPS, off = time => Math.abs(time - want);
+    const lag = shot.video && shot.seen ? off(shot.video.currentTime) : Infinity;
     shot.soft = lag > (!shot.files.sketch.frames ? 0.8 : shot.soft ? 0.07 : 0.3);
-    if (!shot.soft) this.painted = this.paint(shot.video) || this.painted;
+    const show = (img, time, zoom) => { if (this.paint(img, zoom)) { this.painted = true; this.shown = { shot, time }; } };
+    if (!shot.soft) show(shot.video, shot.video.currentTime);
     else {
-      const frame = this.sketch(shot, t, speed < 0 ? -1 : 1);
-      if (frame) this.painted = this.paint(frame) || this.painted;
-      else if (at === i || !this.painted || !shot.files.sketch.frames) this.painted = this.paint(still, still === this.stills[i] ? 1 + t * 0.5 : 1) || this.painted;
+      const near = this.sketch(shot, t, speed < 0 ? -1 : 1);
+      // A frame further off than the one on screen would make the walk jump back.
+      if (near) { if (this.shown?.shot !== shot || off(near.time) <= off(this.shown.time) + 0.05) show(near.frame, near.time); }
+      else if (at === i || !this.painted || !shot.files.sketch.frames) show(still, still === this.stills[i] ? 0 : (shot.frames - 1) / FPS, still === this.stills[i] ? 1 + t * 0.5 : 1);
     }
     if (crisp > 0 && Math.abs(at - Math.round(at)) < 0.02) {
       this.ctx.globalAlpha = crisp;
