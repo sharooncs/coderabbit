@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Orange Wheels</title>
-<meta name="claude:search" content="Website for Orange Wheels, indoor play areas for children in the UAE. Visitors scroll to take one unbroken walk through a photoreal play centre, from the shopfront through every room with children at play, and rise out of the roof to see it whole; then find locations with opening hours, birthday packages, membership and answers to common questions. Warm cream, orange and deep green. Also a scroll-driven film, virtual tour or kids play centre landing page.">
+<meta name="claude:search" content="Website for Orange Wheels, indoor play areas for children in the UAE. Visitors scroll to take one unbroken walk through a photoreal play centre, from the shopfront past a smiling receptionist and through every room with children at play, until everyone waves them in; then find locations with opening hours, birthday packages, membership and answers to common questions. Warm cream, orange and deep green. Also a scroll-driven film, virtual tour or kids play centre landing page.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Indoor play for children from 6 months to 8 years, at twelve play areas across Abu Dhabi, Dubai and Sharjah. Walk through the rooms, find your nearest and plan a birthday.">
 <meta name="theme-color" content="#d5381b">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/boogaloo.woff2" as="font" type="font/woff2" crossorigin>
-<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.className = 'soon'; // The walk is coming: hold the big pictures back for it.</script>
+<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { const root = document.documentElement; root.className = 'soon'; addEventListener('error', () => root.classList.remove('soon')); } // The walk is coming: hold the big pictures back for it, unless something breaks.</script>
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body>
@@ -99,15 +99,13 @@
       </div>
     </section>
 
-    <section class="room above" id="above" data-name="From above">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/7.webp"><img src="media/wide/7.webp" alt="The whole play area seen from above without its roof, every room in its place." loading="lazy" fetchpriority="low"></picture>
-      <img class="plan" src="media/map.webp" alt="The whole play area seen from above without its roof, every room in its place." width="620" height="802" loading="lazy">
+    <section class="room" id="hall" data-name="Play hall">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="media/tall/7.webp"><img src="media/wide/7.webp" alt="The middle of the play hall: two Playmates in orange shirts, two parents and a group of children laugh and wave in front of the big timber tree, with the windmill and soft play behind them." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2>Come and play</h2>
-        <p>Paint, slime and beads are on the craft tables by the door. There is no need to book. Walk in, and the Playmates take it from there.</p>
-        <p class="acts"><a class="btn" href="#locations">Find your nearest</a> <a class="btn line" href="https://wa.me/971800672643">Ask on WhatsApp</a></p>
+        <p>There is no need to book. Walk in, and the Playmates take it from there. <span>Paint, slime and beads are on the craft tables by the door.</span></p>
+        <p class="acts"><a class="btn" href="#locations">Find your nearest</a> <a class="btn plain" href="https://wa.me/971800672643">Ask on WhatsApp</a></p>
       </div>
-      <ul class="spots film-only" id="spots" aria-label="Go back to a room"></ul>
     </section>
 
     <p class="load" id="load" role="status" hidden>Loading the walk <span id="part" aria-hidden="true"></span></p>

@@ -1,9 +1,9 @@
 # Orange Wheels
 
-A website for the Orange Wheels indoor play areas. It opens outside the shopfront. Scrolling walks you in through the
-door and on through the shop without a cut: O-Town, the windmill, soft play, the toddler corner, the café and the party
-room, then up through the roof until the whole shop is seen from above. Below the walk are the locations with live
-opening times, ways to visit, birthdays, membership and common questions.
+A website for the Orange Wheels indoor play areas. It opens outside the shopfront. Scrolling walks you in past the front
+desk and on through the shop without a cut: O-Town, the windmill, soft play, the toddler corner, the café and the party
+room, and back out into the middle of the play hall, where everyone waves you in. Below the walk are the locations with
+live opening times, ways to visit, birthdays, membership and common questions.
 
 ## Run it
 
@@ -11,18 +11,18 @@ There is no build step and nothing to install. Serve the folder and open it:
 
     python3 -m http.server 8000 --directory orange-wheels
 
-Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`.
-Any static host will do. The whole site is about 74 MB, nearly all of it film. A visitor loads one set, wide (about
-41 MB) or tall for phones (about 28 MB), two files at a time, starting with the ones nearest to where they are. The walk
-can start after about the first 2.5 MB.
+Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`. Any
+static host will do. The whole site is about 81 MB, nearly all of it film. A visitor loads one set, wide (about 48 MB)
+or tall for phones (about 32 MB), two files at a time, starting with the ones nearest to where they are. The walk can
+start after about the first 2.5 MB.
 
 ## How the walk works
 
 The walk is seven stretches of film, one from each stop to the next. Each stretch ends on the exact frame the next one
 starts with, so together they are one unbroken shot. Every stretch comes twice:
 
-- `N.bin`, the sketch: small frames at 12 a second. It loads first and needs no video player, so the walk moves from the
-  start and on any browser. It also covers walking too fast for a video player.
+- `N.bin`, the sketch: small frames, every second or third one of the film. It loads first and needs no video player, so
+  the walk moves from the start and on any browser. It also covers walking too fast for a video player.
 - `N.mp4`, the clip: 24 frames a second, 1920 x 1080 for `wide` and 810 x 1440 for `tall`. It takes over once it has
   arrived.
 
@@ -30,8 +30,8 @@ At a stop, the film gives way to a sharper still of the same view.
 
 The camera never skips. However far the page is scrolled, it walks the whole way there, faster the further it has to go.
 The one exception is coming back up from the sections below the walk, where there is nothing to walk past. Let go of the
-scroll between two rooms and it carries on to the next one. If a stretch has not arrived yet, the walk
-waits for it and says how far along the download is.
+scroll between two rooms and it carries on to the next one. If a stretch has not arrived yet, the walk waits for it and
+says how far along the download is.
 
 ## Where things are
 
@@ -39,9 +39,9 @@ waits for it and says how far along the download is.
 | --- | --- |
 | `index.html` | Every word on the page, the opening hours (`data-hours`), prices and links |
 | `css/site.css` | All styling. The plain page comes first, then the film (`.film-on`) |
-| `js/journey.js` | Turns scroll into a place in the walk; the words, the small map, the tour, the view from above |
+| `js/journey.js` | Turns scroll into a place in the walk; the words, the small map, the tour |
 | `js/film.js` | Loads the film and draws the right frame |
-| `js/media.js` | Length, size and pacing curve of every stretch; the path on the map; where the names go at the end |
+| `js/media.js` | Length, size and pacing curve of every stretch; the path on the map |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |
 | `media/wide`, `media/tall` | The stills, sketches and clips, landscape and portrait |
@@ -52,7 +52,8 @@ To change opening hours, edit both the written line and `data-hours` beside it: 
 ## Without motion or scripts
 
 With "reduce motion" switched on, without JavaScript, or in a window too small to hold the words (such as a page zoomed
-to 400%), the same page shows the rooms as large photographs one after another. Data saver keeps the walk but loads the sketches only.
+to 400%), the same page shows the rooms as large photographs one after another. Data saver keeps the walk but loads the
+sketches only.
 
 ## The pictures
 
@@ -60,12 +61,15 @@ The stills, the film and everyone in them are computer-generated, modelled on th
 parent is shown. Every branch is laid out a little differently, so details will not match any one of them. The footer
 says so too. The photographs and drawings used as a guide are not in this repository.
 
+The menu on the café screens is the real one, with prices, and it is part of the film. When it changes, still 5 and
+clips 4 and 5 of both sets need to be made again.
+
 To replace a stretch, keep the clip at 24 frames a second with a keyframe every 8 frames, so that it can be scrubbed:
 
     ffmpeg -i shot.mov -an -c:v libx264 -crf 25 -preset slow -g 8 -bf 0 -pix_fmt yuv420p -movflags +faststart media/wide/3.mp4
 
-Make the sketch from the same film: every second frame as a WebP picture, 624 pixels wide (378 for `tall`). The `.bin`
-file is the number of frames, then the length of each in bytes (both as 32-bit little-endian integers), then the frames
-one after another. Then update that stretch in `js/media.js`: its frame count, the size of its sketch in bytes, and its
-curve, 17 points that say how far through the film to be at each sixteenth of the way. A straight line from 0 to 1 is a
-fine start. The first and last frames must match the stills on either side.
+Make the sketch from the same film: every second or third frame as a WebP picture, 624 pixels wide (378 for `tall`). The
+`.bin` file is the number of frames, then the length of each in bytes (both as 32-bit little-endian integers), then the
+frames one after another. Then update that stretch in `js/media.js`: its frame count, the size of its sketch in bytes,
+and its curve, 17 points that say how far through the film to be at each sixteenth of the way. A straight line from 0 to
+1 is a fine start. The first and last frames must match the stills on either side.

@@ -2,7 +2,7 @@
 // 2.5 is halfway along the path from stop 2 to stop 3.
 // Every stretch comes twice. The sketch is a small file of low-resolution frames that arrives first and needs no video
 // player at all, so the walk is a walk from the start, on any browser. The clip is the full-quality film.
-import { SHOTS, FPS, SHOP, GROUND } from './media.js';
+import { SHOTS, FPS } from './media.js';
 
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -199,28 +199,12 @@ export class Film {
   }
 
   // ---- drawing
-  // Where the picture lies, in CSS pixels. It covers the screen until the very end. There, seen from above, the shop
-  // stands on a plain surface, and settle moves the picture to where the shop has room next to the words.
-  place(pw, ph) {
-    const k = Math.max(this.w / pw, this.h / ph) * 1.02, w = pw * k, h = ph * k;
-    const p = { w, h, x: (this.w - w) / 2 - this.look.x * this.w * 0.008, y: (this.h - h) / 2 - this.look.y * this.h * 0.008 };
-    const { q = 0, room } = this.settle ?? {}, [l, t, r, b] = SHOP[this.set];
-    if (!q) return p;
-    const rw = Math.min(room.w / (r - l), room.h / (b - t) * pw / ph), rh = rw * ph / pw;
-    const rest = { w: rw, h: rh, x: room.x + room.w / 2 - rw * (l + r) / 2, y: room.y + room.h / 2 - rh * (t + b) / 2 };
-    for (const key in p) p[key] += (rest[key] - p[key]) * q;
-    return p;
-  }
-  // The same for one point of the picture, given as 0 to 1 each way, and for the shop in the last one.
-  spot([x, y]) { const p = this.place(...(this.set === 'tall' ? [9, 16] : [16, 9])); return { x: p.x + p.w * x, y: p.y + p.h * y }; }
-  shop() { const [l, t, r, b] = SHOP[this.set], a = this.spot([l, t]), z = this.spot([r, b]); return { ...a, w: z.x - a.x, h: z.y - a.y }; }
+  // The picture covers the screen, with a little to spare to lean into.
   paint(img, zoom = 1) {
     const pw = img.videoWidth || img.naturalWidth || img.width, ph = img.videoHeight || img.naturalHeight || img.height;
     if (!pw) return false;
-    const { ctx, canvas } = this, k = canvas.width / this.w, p = this.place(pw, ph);
-    const w = p.w * zoom, h = p.h * zoom;
-    if (this.settle?.q) { ctx.fillStyle = GROUND[this.set]; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    ctx.drawImage(img, (p.x - (w - p.w) / 2) * k, (p.y - (h - p.h) / 2) * k, w * k, h * k);
+    const { ctx, canvas } = this, k = Math.max(canvas.width / pw, canvas.height / ph) * 1.02 * zoom, w = pw * k, h = ph * k;
+    ctx.drawImage(img, (canvas.width - w) / 2 - this.look.x * canvas.width * 0.008, (canvas.height - h) / 2 - this.look.y * canvas.height * 0.008, w, h);
     return true;
   }
 
