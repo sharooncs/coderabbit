@@ -113,25 +113,40 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 
 .film-on .load:not([hidden]) { display: block; position: absolute; z-index: 3; left: 50%; top: 92px; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 8px 18px; border-radius: 99px; background: rgb(12 9 6 / .78); color: #fff; font-size: 15px; font-weight: 700; }
 
-/* ---- The small map: where you are, and a list of the rooms */
-.map { position: fixed; z-index: 15; right: max(3vw, 14px); top: 50%; display: grid; justify-items: end; gap: 12px; transform: translateY(-50%); transition: opacity .35s, visibility .35s; }
+/* ---- The quick-select bar: a sign for every room, and a marker that keeps pace with the walk */
+.map { --step: clamp(28px, (100vh - 84px) / 8, 44px); --wide: 44px; position: fixed; z-index: 15; right: max(1.6vw, 10px); top: calc(50% + 28px); transform: translateY(-50%); transition: opacity .35s, visibility .35s; }
+@supports (height: 100svh) { .map { --step: clamp(28px, (100svh - 84px) / 8, 44px); top: calc(50svh + 28px); } }
 .map.away { opacity: 0; visibility: hidden; }
-.map:has(#rooms:not([hidden])) { z-index: 25; } /* The open list goes over the menu. */
-#turn { display: flex; align-items: center; color: #fff; font-weight: 800; }
-#here { padding: 5px 14px 5px 16px; border-radius: 99px 0 0 99px; background: rgb(12 9 6 / .78); }
-.tile { position: relative; display: block; width: 92px; padding: 5px; border-radius: 14px; background: var(--paper); box-shadow: 0 6px 22px rgb(0 0 0 / .5); }
-.tile img { width: 100%; border-radius: 9px; }
-.plan { position: relative; display: block; }
-.tile b { display: block; margin: -3px 0 1px; color: var(--ink); font-size: 14px; line-height: 1.4; text-align: center; }
-#dot { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
-#dot::before { content: ''; position: absolute; width: 18px; height: 18px; margin: -9px; border: 3px solid #fff; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 1.5px var(--ink), 0 2px 7px rgb(0 0 0 / .6); }
-#rooms { position: absolute; right: 0; top: 50%; transform: translate(-108px, -50%); width: 236px; max-height: 82vh; overflow: auto; padding: 8px; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px rgb(0 0 0 / .45); }
-#rooms a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 8px 4px 4px; border-radius: 12px; font-weight: 800; text-decoration: none; }
-#rooms a:hover { background: var(--cream); }
-#rooms img { width: 70px; height: 44px; object-fit: cover; border-radius: 9px; }
-#rooms .spot a { margin-left: 26px; }
-#rooms .spot img { width: 54px; height: 36px; }
+.rail { position: relative; isolation: isolate; padding: 5px; border-radius: 99px; background: rgb(16 13 10 / .7); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 8px 28px rgb(0 0 0 / .32); color: #fff; }
+#rooms li { position: relative; }
+#rooms a { position: relative; z-index: 1; display: grid; place-items: center; width: var(--wide); height: var(--step); border-radius: 99px; text-decoration: none; transition: color .2s; }
+#rooms a::before { content: ''; position: absolute; width: 38px; height: min(38px, var(--step)); border-radius: 99px; box-shadow: inset 0 0 0 2px transparent; transition: background .2s, box-shadow .2s; }
+#rooms svg { position: relative; width: min(24px, var(--step) - 8px); height: auto; }
+#rooms [aria-current] { color: #1f0f02; }
+#rooms a.to:not([aria-current])::before { box-shadow: inset 0 0 0 2px var(--orange); } /* Where the walk is heading. */
+#rooms a:active::before { background: rgb(255 255 255 / .22); }
+/* A stop inside a room, such as the windmill in O-Town, shares its frame. */
+#rooms .pair::before { content: ''; position: absolute; z-index: -1; inset: 0 3px calc(var(--step) * -1); border-radius: 99px; background: rgb(255 255 255 / .13); }
+#dot { position: absolute; z-index: 0; left: 5px; top: 5px; display: grid; place-items: center; width: var(--wide); height: var(--step); will-change: transform; }
+#dot::before { content: ''; width: 38px; height: min(38px, var(--step)); border-radius: 99px; background: var(--orange); }
+#here, .name { position: absolute; right: calc(100% + 11px); padding: 4px 13px 5px; border-radius: 99px; background: rgb(16 13 10 / .78); color: #fff; font-size: 15px; font-weight: 800; line-height: 1.4; white-space: nowrap; transition: opacity .18s, transform .18s, background .18s, color .18s; }
+.name { opacity: 0; transform: translateX(6px); pointer-events: none; }
+/* With a pointer over the bar, or the keyboard in it, every sign has its name. */
+.rail:has(:focus-visible) .name { opacity: 1; transform: none; }
+.rail:has(:focus-visible) #here { opacity: 0; }
+#rooms [aria-current] .name { background: var(--orange); color: #1f0f02; }
+@media (hover: hover) {
+  .rail:hover .name { opacity: 1; transform: none; pointer-events: auto; }
+  .rail:hover #here { opacity: 0; }
+  .rail:hover::before { content: ''; position: absolute; z-index: -1; inset: 0 100% 0 -140px; } /* So that it stays while the pointer crosses to a name. */
+  #rooms a:hover::before { background: rgb(255 255 255 / .16); }
+  #rooms a:hover .name { background: var(--paper); color: var(--ink); }
+}
 #stop { position: absolute; right: 0; top: calc(100% + 14px); white-space: nowrap; }
+@media (max-aspect-ratio: 1/1), (max-height: 570px) { /* No room below the bar: beside it, where the name was. */
+  #stop { top: 0; right: calc(100% + 10px); }
+  .map:has(#stop:not([hidden])) #here { opacity: 0; }
+}
 
 /* ---- Locations */
 .band { padding: clamp(64px, 9vw, 120px) var(--gutter); }
@@ -272,12 +287,12 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
   .film-on .shade, .film-on .shade.right { background: linear-gradient(to top, rgb(12 9 6 / .88), rgb(12 9 6 / .62) 28%, transparent 54%); }
   .film-on .shade[data-room='hall'] { background: linear-gradient(rgb(12 9 6 / .86), rgb(12 9 6 / .7) 30%, transparent 56%); } /* Upright, they go up on the dark ceiling. */
   #hall .words { max-width: 700px; }
-  .film-on #hall .words { bottom: auto; top: 84px; padding-block: clamp(6px, 3vh, 34px) 0; }
-  .tile { width: 66px; padding: 4px; border-radius: 11px; }
-  .tile img { border-radius: 7px; }
-  #dot::before { width: 14px; height: 14px; margin: -7px; border-width: 2.5px; }
-  #rooms { transform: translate(-78px, -50%); }
-  #stop { top: auto; bottom: calc(100% + 18px); }
+  .film-on #hall .words { bottom: auto; top: 84px; padding-block: clamp(6px, 3vh, 34px) 0; padding-right: 68px; } /* Beside the bar. */
+  /* Upright, the bar stands between the menu and the words. */
+  .map { --step: clamp(28px, (100vh - 372px) / 8, 44px); --wide: 40px; top: max(50vh - 110px, var(--step) * 4 + 70px); right: 8px; }
+  @supports (height: 100svh) { .map { --step: clamp(28px, (100svh - 372px) / 8, 44px); top: max(50svh - 110px, var(--step) * 4 + 70px); } }
+  .rail { padding: 4px; }
+  #dot { left: 4px; top: 4px; }
 }
 @media (max-width: 600px) {
   body { font-size: 16px; }
@@ -285,7 +300,7 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
   .top { padding-block: 8px; }
   .top nav { gap: 0; }
   .top nav > a:not(.btn), #more { padding: 0 9px; }
-  .call span, #here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .call span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .top .btn { padding-inline: 15px; }
   @media (max-width: 349px) { #more::after { display: none; } }
   @media (max-width: 389px) { .words .acts { gap: 8px; } .words .acts .btn { padding-inline: 13px; font-size: 15px; } }
@@ -316,24 +331,20 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
   .film-on #hall p span { display: none; } /* There is no room for this line beside the picture. */
   .film-on .shade { background: linear-gradient(to top, rgb(12 9 6 / .74), rgb(12 9 6 / .46) 38%, transparent 70%), radial-gradient(ellipse 78% 92% at 8% 100%, rgb(12 9 6 / .88), rgb(12 9 6 / .68) 60%, transparent 100%); }
   .film-on .shade.right { background: linear-gradient(to top, rgb(12 9 6 / .74), rgb(12 9 6 / .46) 38%, transparent 70%), radial-gradient(ellipse 78% 92% at 92% 100%, rgb(12 9 6 / .88), rgb(12 9 6 / .68) 60%, transparent 100%); }
-  .tile { width: 60px; padding: 4px; }
-  .map { top: 40%; }
   .logo img { height: 40px; }
-  #rooms a { min-height: 44px; }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 640px) {
   .film-on .shade[data-room='hall'] { background: linear-gradient(rgb(12 9 6 / .86), rgb(12 9 6 / .76) 52%, transparent 78%); }
   .film-on .shade, .film-on .shade.right { background: linear-gradient(to top, rgb(12 9 6 / .88), rgb(12 9 6 / .62) 42%, transparent 70%); }
 }
-@media (max-aspect-ratio: 1/1) and (max-height: 500px) { .map { top: 36%; } }
-@media (max-width: 400px) and (max-height: 480px) { #turn { display: none; } } /* The words need the room. */
-@media (max-aspect-ratio: 1/1) and (max-height: 700px) { .map.last { opacity: 0; visibility: hidden; } }
+@media (max-aspect-ratio: 1/1) and (max-height: 540px), (max-width: 400px) and (max-height: 480px) { .rail { display: none; } } /* The words need the room. */
+@media (min-aspect-ratio: 1/1) and (max-height: 700px) { #entrance .words, .film-on .room.right .words { padding-right: calc(max(1.6vw, 10px) + 70px); } } /* Beside the bar. */
 @media (max-width: 560px) and (min-aspect-ratio: 1/1), (max-aspect-ratio: 1/1) and (max-height: 500px) {
   .film-on .shade, .film-on .shade.right { background: linear-gradient(to top, rgb(12 9 6 / .9), rgb(12 9 6 / .72) 66%, transparent); }
 }
 /* Very small frames, or a page zoomed in a long way */
 @media (max-height: 280px) {
-  #turn { display: none; }
+  .rail { display: none; }
   .words h1, .words h2, #entrance h1 { font-size: 21px; }
   .words p:not(.acts) { font-size: 15px; line-height: 1.35; margin-top: 4px; }
   .acts, #entrance .acts { margin-top: 8px; gap: 8px; }

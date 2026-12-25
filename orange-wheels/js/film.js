@@ -25,22 +25,20 @@ export class Film {
     this.redraw = redraw;
     this.progress = progress;
     this.begin = begin; // Called once the first sketch is in and the walk can start.
-    this.set = null;
+    this.set = this.goal = null;
     this.paused = false;
     this.way = 1; this.pace = 0;
     this.light = Boolean(navigator.connection?.saveData); // Data saver on: the sketch only.
     for (const img of stills) img.addEventListener('load', redraw);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.reel?.close(); else redraw(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.reel?.close(); else { this.reel?.again(); this.load(); redraw(); } });
   }
 
   // 'wide' or 'tall'. Changing it (a phone turned on its side) drops the old files and loads the other set.
   use(set) {
     if (set === this.set) return;
-    this.stopLoading?.abort();
     this.reel?.close();
-    this.shots?.forEach(s => this.fold(s));
+    this.shots?.forEach(s => { this.fold(s); for (const k of KINDS) s.files[k].stop?.abort(); });
     this.set = set;
-    this.stopLoading = new AbortController();
     let start = 0;
     this.shots = SHOTS[set].map((info, i) => {
       const shot = { ...info, start, files: Object.fromEntries(KINDS.map(k => [k, { src: `media/${set}/${i}.${k === 'clip' ? 'mp4' : 'bin'}`, got: 0, state: 'idle' }])) };
@@ -48,53 +46,61 @@ export class Film {
       return shot;
     });
     this.reel = new Reel(this.shots, this.redraw);
-    for (const c of [this.canvas, this.over.canvas]) [c.width, c.height] = SIZE[set]; // The film's own size. The browser fits it to the screen.
     this.under = null;
     this.shown = this.pasted = this.hung = undefined;
     this.painted = false;
-    this.active = 0;
     this.load();
   }
 
   // ---- loading: the sketch underfoot alone, then two files at a time, nearest first and sketches before clips.
   load() {
-    if (this.paused) return;
-    const rough = this.hurried && this.shots.some(s => ['idle', 'loading'].includes(s.files.sketch.state));
-    while (this.active < (this.begun ? 2 : 1)) {
-      const at = Math.floor(this.at ?? 0);
-      const next = this.shots.flatMap((s, i) => KINDS.map(kind => ({ file: s.files[kind], kind, rank: this.rank(i, at) + (kind === 'clip' ? 1.6 : 0) })))
-        .filter(({ file, kind }) => file.state === 'idle' && !((this.light || rough || this.reel.off) && kind === 'clip')).sort((a, b) => a.rank - b.rank)[0];
-      if (!next) return;
-      this.fetchFile(next.file, next.kind);
-    }
+    if (this.paused || !this.shots) return;
+    const at = Math.floor(this.at ?? 0), files = this.shots.flatMap((s, i) => KINDS.map(kind => ({ file: s.files[kind], kind, shot: s, i })));
+    // On the way somewhere, the sketches from here to there come first. Whatever else is on its way is broken off, so that
+    // they have the line to themselves, and picked up later from where it was.
+    const due = ({ kind, i }) => kind === 'sketch' && this.goal !== null && i >= Math.min(at, this.goal) && i <= Math.max(at, this.goal - 1);
+    const rough = files.some(f => due(f) && ['idle', 'loading'].includes(f.file.state));
+    if (rough) for (const f of files) if (f.file.state === 'loading' && !due(f) && f.file.got !== f.file.size) { f.file.state = 'idle'; f.file.stop.abort(); }
+    const rank = ({ kind, i }) => (i >= at ? i - at : (at - i) * 2 + 0.5) + (kind === 'clip' ? 1.6 : 0);
+    const queue = files.filter(f => f.file.state === 'idle' && (rough ? due(f) : f.kind === 'sketch' || !(this.light || this.reel.off))).sort((a, b) => rank(a) - rank(b));
+    for (let free = (this.begun && !rough ? 2 : 1) - files.filter(f => f.file.state === 'loading').length; free > 0 && queue.length; free--) this.fetchFile(queue.shift());
   }
   // Once the reader is past the walk, no more of it is fetched unless they come back.
   pause(on) { if (on !== this.paused) { this.paused = on; this.load(); } }
-  // While the walk is waiting, or has far to go, the clips wait too and every sketch comes first.
-  hurry(on) { if (on !== this.hurried) { this.hurried = on; this.load(); } }
+  // The walk is on its way to this room and cannot dawdle: it has far to go, or is waiting already. null: no hurry.
+  hurry(goal) { if (goal !== this.goal) { this.goal = goal; this.load(); } }
   retry() { for (const s of this.shots) for (const k of KINDS) if (s.files[k].state === 'failed') Object.assign(s.files[k], { state: 'idle', tries: 0 }); this.load(); }
-  rank(i, at) { return i >= at ? i - at : (at - i) * 2 + 0.5; }
 
-  async fetchFile(file, kind) {
-    const { signal } = this.stopLoading;
+  async fetchFile({ file, kind, shot }) {
+    const { signal } = file.stop = new AbortController(), again = file.tries > 0;
     file.state = 'loading';
-    this.active++;
     try {
-      const res = await fetch(file.src, { signal });
+      const res = await fetch(file.src, { signal, cache: again ? 'reload' : 'default', headers: file.got ? { range: `bytes=${file.got}-` } : {} });
       if (!res.ok) throw new Error(`${file.src}: ${res.status}`);
-      file.size = Number(res.headers.get('content-length')) || 0;
-      file.bytes = new Uint8Array(file.size || 4e6);
+      if (signal.aborted) return;
+      if (res.status !== 206 || !res.headers.get('content-range')?.startsWith(`bytes ${file.got}-`)) { // From the start.
+        file.got = 0;
+        file.size = Number(res.headers.get('content-length')) || 0;
+        file.bytes = new Uint8Array(file.size || 4e6);
+      }
       const reader = res.body.getReader();
       for (;;) {
         const { done, value } = await reader.read();
+        if (signal.aborted) return;
         if (done) break;
+        if (kind === 'clip' && this.reel.off) { file.state = 'idle'; file.stop.abort(); this.load(); return; } // No use for it.
         if (file.got + value.length > file.bytes.length) { const more = new Uint8Array((file.got + value.length) * 1.5); more.set(file.bytes); file.bytes = more; }
         file.bytes.set(value, file.got);
         file.got += value.length;
-        if (kind === 'clip') file.map ??= contents(file.bytes, file.got); // From here on, what has arrived can be shown.
+        if (kind === 'clip' && !file.map) {
+          const map = contents(file.bytes, file.got);
+          if (map && map.sizes.length !== shot.frames) throw new Error(`${file.src}: ${map.sizes.length} frames instead of ${shot.frames}`);
+          file.map = map; // From here on, what has arrived can be shown.
+        }
         this.progress();
       }
-      if (signal.aborted) return;
+      // The browser may have kept this file from before the film was changed. The next try gets past that.
+      if (kind === 'sketch' && file.got !== shot.sketch && !again) throw new Error(`${file.src}: ${file.got} bytes instead of ${shot.sketch}`);
       if (kind === 'sketch') { file.frames = unpack(file.bytes.subarray(0, file.got)); file.bytes = null; }
       else if (!file.map) throw new Error(`${file.src}: not a clip`);
       file.state = 'ready';
@@ -104,10 +110,9 @@ export class Film {
       file.got = 0;
       file.map = file.bytes = null;
       file.state = 'failed';
-      if (file.tries < 3) setTimeout(() => { if (!signal.aborted && file.state === 'failed') { file.state = 'idle'; this.load(); } }, 2500 * file.tries);
+      if (file.tries < 4) setTimeout(() => { if (!signal.aborted && file.state === 'failed') { file.state = 'idle'; this.load(); } }, 2500 * (file.tries - 1));
       else console.warn(err);
     }
-    this.active--;
     if (!this.begun) { this.begun = true; this.begin(); }
     this.progress();
     this.redraw();
@@ -119,9 +124,11 @@ export class Film {
     const list = shot.files.sketch.frames;
     if (!list) return null;
     const x = y * (list.length - 1), n = Math.round(x), made = shot.bitmaps ??= new Map();
-    for (let k = 0; k <= 4; k++) {
+    let busy = [...made.values()].filter(b => !b).length;
+    for (let k = 0; k <= 4 && busy < 2; k++) { // Two at a time: some browsers unpack them where everything else has to wait.
       const j = n + k * this.way;
       if (!list[j] || made.has(j)) continue;
+      busy++;
       made.set(j, null);
       createImageBitmap(list[j]).then(b => { if (shot.bitmaps === made && made.has(j)) { made.set(j, b); this.redraw(); } else b.close(); }, () => {});
     }
@@ -158,8 +165,8 @@ export class Film {
   }
 
   // ---- drawing
-  // rest: the stop the camera is standing still at, or -1.
-  draw(at, rest) {
+  // rest: the stop the camera is standing still at, or -1. still: it is not moving, wherever it is.
+  draw(at, rest, still) {
     const { i, shot, y, x } = this.stretch(at), now = performance.now(), dt = clamp((now - (this.time ?? now)) / 1000, 0.004, 0.1);
     if (this.at === undefined || Math.floor(this.at) !== i) { this.at = at; this.shots.forEach((s, k) => { if (Math.abs(k - i) > 1) this.fold(s); }); this.load(); }
     this.at = at; this.time = now;
@@ -167,22 +174,23 @@ export class Film {
     this.x = x;
     if (Math.abs(moved) > 0.001) this.way = Math.sign(moved);
     // Standing still, or put somewhere else at once, there is no pace to decode ahead for.
-    if (Math.abs(moved) < 0.001 || Math.abs(moved) > 150) this.pace = 0;
+    if (still || Math.abs(moved) > 150) this.pace = 0;
     else this.pace += (Math.abs(moved) / dt - this.pace) * 0.35;
 
     this.reel.aim(x, this.way, this.pace);
-    const off = p => Math.abs(p.x - x), clip = this.reel.look(x);
+    const off = p => Math.abs(p.x - x), found = this.reel.look(x), clip = found && off(found) <= 6 ? found : null;
     // The clip. If it has nothing for this place, what is on screen will do for a moment, and then the sketch.
     const pick = clip ?? (this.shown?.sharp && off(this.shown) < 10 && this.reel.can(x) ? null : this.rough(shot, y));
-    // A frame further off than the one on screen would make the walk jump back.
-    if (pick && (!this.shown || off(pick) <= off(this.shown) + 0.5 || (clip && !this.shown.sharp && off(pick) < 6))) this.paint(pick, pick === clip);
+    // A frame further off than the one on screen would make the walk jump back. So would one that has been passed already.
+    const back = pick && this.shown && this.pace && off(this.shown) < 4 && (pick.x - this.shown.x) * this.way < -0.5;
+    if (pick && !back && (!this.shown || off(pick) <= off(this.shown) + 0.5 || (clip && !this.shown.sharp && off(pick) < 6))) this.paint(pick, pick === clip);
     const lost = !this.painted || (!pick && off(this.shown) > 60);
     this.hang(lost ? Math.round(at) : rest >= 0 ? rest : Math.abs(at - Math.round(at)) < 0.4 ? Math.round(at) : -1, lost || rest >= 0);
   }
 
   // Walking slowly, one frame melts into the next, so that the picture glides instead of ticking over.
   paint({ a, b, mix, x }, sharp) {
-    const { ctx, canvas: { width, height } } = this, near = Math.round(mix), first = x - mix;
+    const { ctx, canvas } = this, [width, height] = SIZE[this.set], near = Math.round(mix), first = x - mix;
     mix = b ? near + (mix - near) * (1 - smooth(120, 200, this.pace)) : 0;
     this.shown = { x: b ? first + mix : x, sharp };
     if (mix > 0.98) { a = b; mix = 0; }
@@ -190,6 +198,8 @@ export class Film {
     const now = this.pasted;
     if (now && now.a === a && now.b === (mix ? b : null) && Math.abs(now.mix - mix) < 0.015) return;
     this.pasted = { a, b: mix ? b : null, mix };
+    // The film's own size. The browser fits it to the screen. Changing it wipes the canvas, so not before there is a new picture.
+    if (canvas.width !== width) for (const c of [canvas, this.over.canvas]) { c.width = width; c.height = height; }
     ctx.drawImage(a, 0, 0, width, height);
     if (mix) {
       // By way of a second canvas: WebKit takes no notice of what is underneath when a video frame is drawn half transparent.

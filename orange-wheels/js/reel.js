@@ -112,11 +112,11 @@ export class Reel {
     const setup = { codec: map.codec, description: map.setup, optimizeForLatency: true, colorSpace: COLOUR, ...(this.breaks > 2 && { hardwareAcceleration: 'prefer-software' }) };
     if (!this.known) {
       this.asking = true;
-      VideoDecoder.isConfigSupported(setup).then(r => r.supported, () => false).then(yes => { this.asking = false; this.known = true; this.off ||= !yes; this.redraw(); });
+      VideoDecoder.isConfigSupported(setup).then(r => r.supported, () => false).then(yes => { this.asking = false; this.known = true; if (!yes) this.quit(); this.redraw(); });
       return false;
     }
     const decoder = new VideoDecoder({ output: frame => this.take(decoder, frame), error: () => { if (decoder === this.decoder) this.broke(); } });
-    try { decoder.configure(setup); } catch { this.off = true; this.redraw(); return false; }
+    try { decoder.configure(setup); } catch { this.quit(); this.redraw(); return false; }
     this.decoder = decoder;
     return true;
   }
@@ -150,11 +150,14 @@ export class Reel {
   broke() {
     this.stop();
     this.good = 0;
-    this.off = ++this.breaks > 5;
-    if (this.off) this.close(); // The frames it leaves behind would keep the sketch from taking over.
+    if (++this.breaks > 5) { this.quit(); this.tired = true; }
     this.rest = performance.now() + 250 * this.breaks;
     setTimeout(this.redraw, 250 * this.breaks + 20);
   }
+  // From here on the sketch is all there is. Frames left behind would keep it from taking over.
+  quit() { this.off = true; this.close(); }
+  // The page is back in sight. If the phone had only taken the decoder away for a while, it can have it back.
+  again() { if (this.tired) { this.off = this.tired = false; this.breaks = 0; } }
   stop() {
     const { decoder } = this;
     this.decoder = this.heard = undefined;

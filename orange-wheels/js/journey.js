@@ -1,6 +1,7 @@
-// Ties the scroll to the walk: the words at every stop, the small map and the tour.
+// Ties the scroll to the walk: the words at every stop, the quick-select bar and the tour.
 import { Film, clamp, smooth } from './film.js';
-import { STRIDE, PATH } from './media.js';
+import { STRIDE } from './media.js';
+import { ICONS } from './icons.js';
 import { Sound } from './sound.js';
 
 const REST = 0.4;    // How long the page stays at the last stop before it moves on, in strides.
@@ -46,25 +47,24 @@ export function journey() {
   let seg = 1, origin = 0, raf = 0, before = 0;
   let target = 0, at = 0, speed = 0; // target is where the page is scrolled to. at is where the camera is: it always walks there.
   let drive = null, put = 0;        // drive moves the page by itself (a walk or the tour); put is where it last left the scroll.
+  let rush = false, bound = 0;      // Whether there is far to go or something to wait for, and the room a drive is heading for.
   let away = false;                 // Below the walk, where nobody can see the camera.
   let facing = 1, lastY = 0, idle = 0, touched = 0, finger = false; // What the reader's own scrolling was doing.
-  let screenH = innerHeight, plan = [0, 0]; // The size of the window and of the small map, in px.
+  let turned = -1e4, pushed = -1e4; // When the window last changed size, and when a glide last moved the page during a walk.
+  let screenH = innerHeight, step = 44; // The height of the window and of one sign on the bar, in px.
   let size = '', place = null;      // The size the page was last measured at, and the reader's place in it.
   const look = { x: 0, y: 0 }, aim = { x: 0, y: 0 };
 
   const film = new Film({ canvas: $('canvas'), photo: $('photo') }, rooms.map(r => r.querySelector('picture img')), { redraw: () => wake(), progress: () => wake(), begin });
 
-  // ---- the small map with its list
-  const turn = $('turn'), list = $('rooms'), map = $('map'), dot = $('dot'), view = $('view');
-  // A stop inside a room, such as the windmill in O-Town, is set in under that room.
-  list.innerHTML = rooms.map(r => { const { name, spot } = r.dataset; return `<li${spot ? ' class="spot"' : ''}><a href="#${r.id}"><img alt="" width="96" height="60">${spot ? `<span><span class="sr">${name}: </span>${spot}</span>` : name}</a></li>`; }).join('');
-  const openList = on => {
-    list.hidden = !on; turn.setAttribute('aria-expanded', on);
-    if (on) list.querySelectorAll('img').forEach((img, i) => { img.src = `media/rooms/${i}.webp`; });
-  };
-  turn.addEventListener('click', () => openList(list.hidden));
-  document.addEventListener('pointerdown', e => { if (!map.contains(e.target)) openList(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { openList(false); turn.focus(); } });
+  // ---- the quick-select bar
+  const list = $('rooms'), map = $('map'), dot = $('dot'), view = $('view');
+  // A stop inside a room, such as the windmill in O-Town, belongs with that room.
+  list.innerHTML = rooms.map((r, i) => {
+    const { name, spot } = r.dataset;
+    return `<li${rooms[i + 1]?.dataset.spot ? ' class="pair"' : ''}><a href="#${r.id}">${ICONS[r.id]}<span class="name">${spot ? `${name} ${spot.toLowerCase()}` : name}</span></a></li>`;
+  }).join('');
+  const links = [...list.querySelectorAll('a')], names = links.map(a => a.textContent);
 
   // ---- moving
   const pageY = s => origin + s * seg;
@@ -80,7 +80,7 @@ export function journey() {
     if (held) button.blur();
     button.hidden = true;
     // Someone on the keyboard is handed the nearest thing that can take focus. For everyone else the page has it back.
-    if (keys) [turn, heads[nearest(at)], heads[LAST]].some(el => { el.focus({ preventScroll: true }); return document.activeElement === el; });
+    if (keys) [links[nearest(at)], heads[nearest(at)], heads[LAST]].some(el => { el.focus({ preventScroll: true }); return document.activeElement === el; });
     wake();
   };
 
@@ -88,17 +88,18 @@ export function journey() {
   function walk(i) {
     const to = stops[i], top = clamp(Math.abs(to - read()) / 3.2, BRISK, 1.7);
     let p = read(), pace = clamp(speed, -top, top);
+    rush = Math.abs(i - inRooms(p)) > 1.2; bound = i;
     drive = dt => {
       const left = to - p, want = Math.sign(left) * Math.min(top, Math.sqrt(Math.abs(left) * 0.7) + 0.02);
       pace += (want - pace) * Math.min(1, dt * 4);
       p += pace * dt;
       return Math.abs(to - p) < 0.002 || (to - p) * left < 0 ? { p: to, done: true } : { p };
     };
+    if (touch && scrollY > pageY(END)) scrollTo(0, pageY(END)); // The page stays put meanwhile, so all of the film must be in view.
     put = scrollY;
     wake();
   }
   function go(i) {
-    openList(false);
     stop();
     heads[i].focus({ preventScroll: true });
     if (away) scrollTo(0, pageY(stops[i])); // From further down the page there is nothing to walk past.
@@ -107,6 +108,7 @@ export function journey() {
   function tour() {
     stop();
     let p = read(), pace = 0;
+    bound = LAST;
     if (p > stops[LAST - 1] + 0.5) p = 0;
     $('stop').hidden = false; $('stop').focus({ preventScroll: true });
     drive = dt => {
@@ -189,7 +191,7 @@ export function journey() {
 
   function render(y, rest) {
     const p = inRooms(at);
-    film.draw(p, rest);
+    film.draw(p, rest, !speed);
     write('view', `translate3d(${(-look.x * 0.8).toFixed(3)}%, ${(-look.y * 0.8).toFixed(3)}%, 0) scale(1.02)`, v => { view.style.transform = v; });
 
     let dim = 0, room = null;
@@ -202,20 +204,18 @@ export function journey() {
     if (room) { flag(shade, 'right', room.classList.contains('right')); write('shade room', room.id, id => { shade.dataset.room = id; }); }
     write('shade', dim.toFixed(3), v => { shade.style.opacity = v; });
 
-    const step = p * (PATH.length - 1) / LAST, k = Math.min(Math.floor(step), PATH.length - 2), f = clamp(step - k);
-    const spot = [0, 1].map(d => ((PATH[k][d] + (PATH[k + 1][d] - PATH[k][d]) * f) / 100 * plan[d]).toFixed(1));
-    write('dot', `translate3d(${spot[0]}px, ${spot[1]}px, 0)`, v => { dot.style.transform = v; });
-    write('name', rooms[Math.round(p)].dataset.name, name => { $('here').textContent = name; });
+    write('dot', `translate3d(0, ${(p * step).toFixed(1)}px, 0)`, v => { dot.style.transform = v; });
+    write('name', Math.round(p), n => { $('here').textContent = names[n]; links.forEach((a, i) => (i === n ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current'))); });
+    write('to', drive && $('stop').hidden ? bound : -1, n => links.forEach((a, i) => a.classList.toggle('to', i === n)));
 
     const past = y > origin + END * seg + 1;
-    film.pause(past);
+    film.pause(past && at === target); // Not while the camera still has some way to go.
     flag(map, 'away', past);
-    flag(map, 'last', Math.abs(at - GOAL) < 0.3 || at > GOAL);
     flag(menu, 'light', past);
     flag(menu, 'solid', past);
     flag(menu, 'sign', p < (tall.matches ? 0.22 : 0.16));
 
-    const waiting = !past && held();
+    const waiting = held();
     write('load', !waiting, v => { load.hidden = v; });
     if (waiting) write('part', film.percent(p), v => { $('part').textContent = v; });
   }
@@ -230,16 +230,19 @@ export function journey() {
     const dt = clamp((time - before) / 1000, 0, 0.05), was = at;
     let y = scrollY;
     before = time;
-    const nudge = Math.abs(y - put);
-    if (drive && nudge > (touch ? 14 : 2)) stop(true); // Someone has moved the page: by scrollbar, by keyboard, by a link.
-    else if (drive && nudge) put = y; // Or it is the end of a glide.
+    // Has someone moved the page: by scrollbar, by keyboard, by a link? On a phone it may just as well be the end of a
+    // glide, or the page settling after the phone was turned. Then the walk goes on.
+    const nudge = y - put, harmless = touch ? Math.abs(nudge) <= 14 || time - turned < 1200 || (nudge > 0 && y < pageY(END)) : Math.abs(nudge) <= 2;
+    if (drive && nudge) { if (harmless) { put = y; pushed = time; } else stop(true); }
     const wait = held(), from = target;
     if (drive) {
       if (!wait) { // The page waits with the camera.
         const { p, done } = drive(dt);
         target = clamp(p, 0, END);
         if (!touch) { scrollTo(0, pageY(target)); put = y = scrollY; }
-        if (done) { stop(); y = scrollY; }
+        else place = { p: target };
+        // A glide that outlasts the walk is seen out first. It would carry the page on past the stop.
+        if (done && !(touch && time - pushed < 120)) { touched = 0; stop(); y = scrollY; }
       }
     } else target = settle(clamp((y - origin) / seg, 0, END));
 
@@ -252,7 +255,8 @@ export function journey() {
     if (Math.abs(target - at) < 0.0004) at = target;
     away = below || (at === target && y > origin + END * seg + 1);
     speed = at === target && !drive ? 0 : dt ? (at - was) / dt : speed;
-    film.hurry(wait || far > 1.2);
+    rush = Boolean(drive || at !== target) && (rush || wait || far > 1.2);
+    film.hurry(!rush ? null : drive ? bound : gap > 0 ? Math.ceil(inRooms(target)) : Math.floor(inRooms(target)));
 
     let drifting = false;
     for (const k of ['x', 'y']) {
@@ -263,7 +267,7 @@ export function journey() {
     // Standing at a stop, the film gives way to the full-size photograph it was made from.
     const stopAt = nearest(Math.min(at, GOAL)), still = Math.abs(at - stops[stopAt]) < 0.004 || at >= GOAL;
     render(y, still && Math.abs(speed) < 0.02 ? stopAt : -1);
-    if (drive || (at !== target && !wait) || drifting || speed) wake();
+    if (((drive || at !== target) && !wait) || drifting || speed) wake(); // Waiting, the next bit of the download wakes it.
   }
   function wake() {
     if (raf) return;
@@ -296,7 +300,7 @@ export function journey() {
     seg = length;
     size = sized();
     width = innerWidth; screenH = innerHeight;
-    plan = [dot.parentElement.offsetWidth, dot.parentElement.offsetHeight];
+    step = links[0].offsetHeight || step;
     if (moved && place?.el) { const r = place.el.getBoundingClientRect(); scrollTo(0, scrollY + r.top + place.part * r.height - 90); }
     else if (moved && place) scrollTo(0, pageY(place.p));
     if (moved) touched = 0;
@@ -312,6 +316,7 @@ export function journey() {
   document.addEventListener('visibilitychange', () => sound.hush(document.hidden));
   addEventListener('online', () => film.retry());
   new ResizeObserver(measure).observe(screen);
+  addEventListener('resize', () => { turned = performance.now(); });
   box.style.setProperty('--length', END);
   film.at = Math.max(start, 0); // Load the walk around this room first.
   film.use(tall.matches ? 'tall' : 'wide');

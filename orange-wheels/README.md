@@ -46,16 +46,16 @@ the page, so there the page catches up when the walk ends.
 | --- | --- |
 | `index.html` | Every word on the page, the opening hours (`data-hours`), prices and links |
 | `css/site.css` | All styling. The plain page comes first, then the film (`.film-on`) |
-| `js/journey.js` | Turns scroll into a place in the walk; the words, the small map, the tour |
+| `js/journey.js` | Turns scroll into a place in the walk; the words, the quick-select bar, the tour |
+| `js/icons.js` | The signs on the quick-select bar |
 | `js/film.js` | Loads the film and draws the right frame |
 | `js/reel.js` | Decodes the clips frame by frame |
-| `js/media.js` | Length, size and pacing curve of every stretch; the path on the map |
+| `js/media.js` | Length, size and pacing curve of every stretch |
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |
 | `js/events.js` | Takes each item under "What's on" off the page when it ends (`data-until`) |
 | `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |
 | `media/wide`, `media/tall` | The stills, sketches and clips, landscape and portrait |
-| `media/rooms` | The small pictures in the room list |
 
 To change opening hours, edit both the written line and `data-hours` beside it: seven entries, Monday to Sunday, on a
 24-hour clock. `24` is midnight and `25` is 1am the next day.

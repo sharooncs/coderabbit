@@ -36,11 +36,10 @@
 
 <main>
 <nav class="map film-only" id="map" aria-label="Rooms">
-  <button id="turn" type="button" aria-expanded="false" aria-controls="rooms">
-    <span class="sr">Choose a room. You are at: </span><span id="here">Entrance</span>
-    <span class="tile"><b>Rooms</b><span class="plan"><img src="media/map.webp" alt="" width="620" height="802"><span id="dot"></span></span></span>
-  </button>
-  <ol id="rooms" hidden></ol>
+  <div class="rail">
+    <span id="dot" aria-hidden="true"><span id="here">Entrance</span></span>
+    <ol id="rooms"></ol>
+  </div>
   <button id="stop" type="button" class="btn plain" hidden>Stop the tour</button>
 </nav>
 
