@@ -323,7 +323,8 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-HMDemoHost", "YES", "-HMDemoUpdate", "YES"]
         app.launch()
-        join(app)
+        // The update can come within a moment of joining, and what says so then covers Home before the test has seen it.
+        join(app, orCoveredBy: "label BEGINSWITH 'Update from '")
         let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Update from Sam's phone")).firstMatch
         // The sample phone sends it after syncing by itself with this iPhone: about 40 s, more on a busy runner.
         XCTAssertTrue(title.waitForExistence(timeout: 180), "the update file was opened, and says which phone it is from")
@@ -415,8 +416,11 @@ final class LaunchTests: XCTestCase {
     }
 
     /// Joins the demo move as a person does: reads its invite, types it into the invite field, says Yes.
+    ///
+    /// With [orCoveredBy], a dialog (by a predicate on its title) that the app only shows once the move is there counts
+    /// as having joined too: while it is up, nothing of Home under it is listed for the test to find.
     @MainActor
-    private func join(_ app: XCUIApplication, keepQuestion: Bool = false) {
+    private func join(_ app: XCUIApplication, keepQuestion: Bool = false, orCoveredBy dialog: String? = nil) {
         let invite = labelled(app, "label BEGINSWITH 'HMSYNC:'")
         XCTAssertTrue(invite.waitForExistence(timeout: 30), "the demo invite shows")
         let code = invite.label
@@ -437,7 +441,9 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(yes.waitForExistence(timeout: 10))
         yes.tap()
         // The shared Home: its title is the move's name.
-        XCTAssertTrue(labelled(app, "label CONTAINS 'Sample move' AND NOT (label BEGINSWITH 'Join')").waitForExistence(timeout: 90), "the move came across")
+        var there = "(label CONTAINS 'Sample move' AND NOT (label BEGINSWITH 'Join'))"
+        if let dialog { there += " OR (\(dialog))" }
+        XCTAssertTrue(labelled(app, there).waitForExistence(timeout: 90), "the move came across")
     }
 
     /// The text field whose label is [label]: a text field if iOS lists it as one, else the element so labelled.
