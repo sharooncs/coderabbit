@@ -470,6 +470,8 @@ final class LaunchTests: XCTestCase {
     /// With [clearOfBottom] (a text field), until it is also wholly above the bottom 100 points: the app draws only
     /// inside the safe area, but iOS counts a field whose middle is under the home indicator as hittable, and a tap
     /// there never reaches it. It stops early when a swipe no longer moves the field (the end of the screen).
+    ///
+    /// It returns once the list has come to rest: a tap while it is still gliding from the swipe only stops the list.
     @MainActor
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, clearOfBottom: Bool = false) -> Bool {
         let bottom = app.windows.firstMatch.frame.maxY - 100
@@ -483,7 +485,23 @@ final class LaunchTests: XCTestCase {
             swipes += 1
             if let before, element.exists, element.isHittable, abs(element.frame.minY - before) < 1 { break }
         }
+        if swipes > 0 { waitUntilStill(element) }
         return element.exists && element.isHittable
+    }
+
+    /// Waits, for up to 8 s, until [element] has been in the same place three times running, half a second apart.
+    @MainActor
+    private func waitUntilStill(_ element: XCUIElement) {
+        let end = Date().addingTimeInterval(8)
+        var last: CGFloat?
+        var still = 0
+        while still < 2 && Date() < end {
+            guard element.exists else { return }
+            let now = element.frame.minY
+            if let before = last, abs(now - before) < 0.5 { still += 1 } else { still = 0 }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     /// Apple's accessibility audit of what is on the screen. Every issue is written to the log with its element; with
