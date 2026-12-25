@@ -18,6 +18,11 @@ class ListTest {
 
     @Test fun theVanTakesWhatHasAPlaceAtTheOtherEnd() = assertEquals(listOf(1, 2, 3), move.moving().map { it.n })
 
+    @Test fun whatIsNotForTheVanIsStillCountedUntilItIsGone() {
+        assertEquals(listOf(7, 12), move.stillHere().map { it.n })
+        assertEquals(listOf(7), move.edit(12) { it.copy(at = At.GONE) }.stillHere().map { it.n })
+    }
+
     @Test fun searchPutsWhatWasSaidBeforeWhatWasSeen() = assertEquals(listOf(1, 3), move.search("kettle").map { it.n })
 
     @Test fun searchForgivesPluralsAccentsAndCase() {

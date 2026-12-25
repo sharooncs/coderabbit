@@ -67,6 +67,8 @@ fun Move.edit(n: Int, change: (Thing) -> Thing): Move = copy(things = things.map
 
 /** What goes on the van: everything with a place at the other end. */
 fun Move.moving(): List<Thing> = things.filter { !it.stays && !it.undecided }.sortedBy { it.n }
+/** Still at the old home and not for the van: nobody has decided, or it is to be sold, given away or binned. */
+fun Move.stillHere(): List<Thing> = things.filter { it.at == At.OLD && (it.stays || it.undecided) }.sortedBy { it.n }
 fun Move.undecided(): List<Thing> = things.filter { it.undecided }.sortedBy { it.n }
 
 /** Gives thing [n] another answer. Things that stay are never on the van; one that comes after all starts at home again. */

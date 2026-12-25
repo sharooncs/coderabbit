@@ -120,7 +120,18 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
                     unloading && there == 0 -> Panel("The van is empty", "Numbers show here once they are tapped onto the van.")
                     unloading -> Panel(if (home.isEmpty()) "Everything is in" else "The van is empty", if (home.isEmpty()) "Open the boxes when you need them. Find knows where everything is." else "${home.size} still at the old home for the next trip.")
                     else -> {
-                        Panel("Nothing left behind", "Walk each room once more. Anything you find gets a photo and a number.")
+                        val rest = move.stillHere()
+                        if (rest.isEmpty()) Panel("Nothing left behind", "Walk each room once more. Anything you find gets a photo and a number.")
+                        else {
+                            Panel("The van has everything it takes", if (rest.size == 1) "One thing is still in the house, and not for the van. Tap it to say what happens to it." else "${rest.size} things are still in the house, and not for the van. Tap one to say what happens to it.")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rest.forEach { t ->
+                                    Row(Modifier.clip(Round).border(1.5.dp, look.ink, Round).press("${t.n}, ${move.name(t.to)}, still here") { over.show("thing", t.n) }.heightIn(min = 50.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                                        Number(t.n, 25.dp); Say(move.name(t.to), bold = true)
+                                    }
+                                }
+                            }
+                        }
                         Head("Before you lock the door", Modifier.padding(top = 8.dp), 26.sp)
                         LAST_LOOK.forEach { line ->
                             val on = line in move.checks

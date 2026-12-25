@@ -129,7 +129,12 @@ class WalkTest {
         store.quietly { m -> m.copy(things = m.things.map { if (it.n > 4 && !it.stays && !it.undecided) it.copy(at = At.VAN) else it }) }
         rule.waitForIdle(); shot("12-load-few")
         for (t in store.move.moving().filter { it.at == At.OLD }) rule.onNode(hasContentDescription("Load. ${t.n}, ", substring = true)).performClick()
-        rule.waitForIdle(); see("Nothing left behind"); shot("13-loaded")
+        rule.waitForIdle(); see("2 things are still in the house"); shot("13-loaded")
+        press("9, Sell, still here"); see("Where is it now?"); calm(); tap("Gone"); press("Close"); calm()
+        see("One thing is still in the house"); press("5, Not sure, still here"); see("Where is it now?")
+        rule.onNodeWithText("Bin").performScrollTo().performClick(); rule.waitForIdle(); calm()
+        rule.onNodeWithText("Gone").performScrollTo().performClick(); press("Close"); calm()
+        see("Nothing left behind"); shot("13b-nothing-left")
         calm(); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Keys are handed over")); rule.onNodeWithText("Keys are handed over").performClick(); rule.waitForIdle(); assertEquals(setOf("Keys are handed over"), store.move.checks)
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Off the van")); tap("Off the van"); see("still on"); shot("14-unload")
         press("2, " + store.move.name(store.move.get(2)!!.to)); see("Tap for the next one"); shot("15-sign")

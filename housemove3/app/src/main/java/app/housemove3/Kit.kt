@@ -9,8 +9,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -277,14 +279,21 @@ private fun Answer(words: String, back: Color, front: Color, edge: Color, on: Bo
     Alignment.Center,
 ) { Text(words, color = front, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.05f, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 
-/** Two or more choices side by side, one of them on. */
+/** Two or more choices side by side, one of them on. Four become two rows when the phone's text is large. */
 @Composable
 fun Choice(options: List<Pair<String, Boolean>>, modifier: Modifier = Modifier, size: TextUnit = 21.sp, onPick: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(Round).border(1.5.dp, look.ink, Round)) {
-        options.forEachIndexed { i, (words, on) ->
-            if (i > 0) Box(Modifier.width(1.5.dp).height(54.dp).background(look.ink))
-            Box(Modifier.weight(1f).background(if (on) look.ink else Color.Transparent).press(on = on) { onPick(i) }.heightIn(min = 54.dp).padding(horizontal = 4.dp, vertical = 6.dp), Alignment.Center) {
-                Text(words, color = if (on) look.ground else look.ink, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.05f, textAlign = TextAlign.Center)
+    val across = if (options.size > 2 && LocalDensity.current.fontScale > 1.15f) 2 else options.size
+    Column(modifier.fillMaxWidth().clip(Round).border(1.5.dp, look.ink, Round)) {
+        options.withIndex().chunked(across).forEachIndexed { row, some ->
+            if (row > 0) Box(Modifier.fillMaxWidth().height(1.5.dp).background(look.ink))
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                some.forEachIndexed { i, (at, option) ->
+                    val (words, on) = option
+                    if (i > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(look.ink))
+                    Box(Modifier.weight(1f).fillMaxHeight().background(if (on) look.ink else Color.Transparent).press(on = on) { onPick(at) }.heightIn(min = 54.dp).padding(horizontal = 4.dp, vertical = 6.dp), Alignment.Center) {
+                        Text(words, color = if (on) look.ground else look.ink, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.05f, textAlign = TextAlign.Center, style = Tight)
+                    }
+                }
             }
         }
     }
