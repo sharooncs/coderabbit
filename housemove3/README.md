@@ -19,10 +19,21 @@ Sell, Give away, Bin (`Model.kt`). Colour means a room and nothing else (`Kit.kt
 | --- | --- |
 | `Model.kt` | The list, its rules and search |
 | `Store.kt` | Saving on this phone, and undo |
+| `Art.kt` | The drawing: cardboard, marker numbers, tape, paper |
+| `Rooms.kt` | A poster for each kind of room, in shades of the room's own colour |
+| `Scenes.kt` | The big box and how it is sealed, the van, the new home, the door |
+| `Kit.kt` | The look, and the parts every screen is made of |
 | `Photos.kt`, `Camera.kt` | Taking, keeping and showing photos |
 | `Eyes.kt` | Reading photos on the phone (Google ML Kit, models inside the app) |
 | `Copies.kt`, `Paper.kt` | The saved copy, and the lists as PDF |
 | `App.kt`, `PackScreens.kt`, `MoveScreens.kt`, `MoreScreen.kt` | The screens |
+
+## The look
+
+The app is the move itself. A box is a cardboard box: open, seen from above with its photo in it, while it is at the old
+home; shut, with tape across, once it is on the van. Its number is written on with a marker. A room is a roll of coloured
+tape and a poster, and colour is used for nothing else. Everything is drawn in code, so it is sharp at any size; the
+light comes from the top left. `ArtTest` puts the drawings on sheets in `app/build/screens/art-*.png`.
 
 The app has no internet permission: ML Kit's is taken out in the manifest, with the parts that would report usage.
 

@@ -1,6 +1,22 @@
 package app.housemove3
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
+import kotlin.math.min
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,10 +116,10 @@ fun roomTint(move: Move, to: String): Tint? = move.rooms.firstOrNull { it.id == 
 fun tintOf(color: Int) = palette[color.mod(PALETTE_SIZE)]
 
 @Immutable
-data class Look(val ground: Color, val ink: Color, val dim: Color, val line: Color, val soft: Color)
+data class Look(val ground: Color, val ink: Color, val dim: Color, val line: Color, val soft: Color, val paper: Color, val card: Card, val night: Boolean)
 
-private val Day = Look(Color.White, BLACK, Color(0xFF55585C), Color(0xFFD9DBDD), Color(0xFFF0F1F2))
-private val Night = Look(Color(0xFF131416), Color(0xFFF4F4F2), Color(0xFFB0B3B7), Color(0xFF34373B), Color(0xFF1F2124))
+private val Day = Look(Color.White, BLACK, Color(0xFF55585C), Color(0xFFD9DBDD), Color(0xFFEFF0F1), Color.White, Card(false), false)
+private val Night = Look(Color(0xFF131416), Color(0xFFF4F4F2), Color(0xFFB0B3B7), Color(0xFF34373B), Color(0xFF1F2124), Color(0xFF26282C), Card(true), true)
 val LocalLook = staticCompositionLocalOf { Day }
 val look: Look @Composable get() = LocalLook.current
 
@@ -159,23 +175,14 @@ fun LineButton(words: String, modifier: Modifier = Modifier, onClick: () -> Unit
     modifier.clip(Round).border(1.5.dp, look.ink, Round).press(onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 9.dp), Alignment.Center,
 ) { Say(words, bold = true, align = TextAlign.Center) }
 
-/** A line that asks for attention: something waits for an answer. */
+/** A slip that asks for attention: something waits for an answer. */
 @Composable
-fun Waits(words: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Waits(words: String, modifier: Modifier = Modifier, question: Boolean = true, onClick: () -> Unit) {
     val ink = look.ink
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).press(onClick = onClick)
-            .drawOutline(ink).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-    ) { Say(words, Modifier.weight(1f), bold = true); Icon(Icons.next, 22.dp) }
-}
-
-private fun Modifier.drawOutline(color: Color) = drawBehind {
-    val s = 1.5.dp.toPx()
-    drawRoundRect(
-        color, Offset(s / 2, s / 2), Size(size.width - s, size.height - s), CornerRadius(16.dp.toPx()),
-        Stroke(s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
-    )
+    Row(modifier.fillMaxWidth().springy(onClick = onClick).paper().heightIn(min = 58.dp).padding(start = 14.dp, end = 14.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.size(24.dp, 32.dp)) { val k = size.height / 34f; scale(k, k, Offset.Zero) { line(if (question) "M6 9C7 2 20 2 20 10C20 16 13 16 12.500 22" else "M13.500 4C13.400 10 13 16 12.600 21", 4.8f, ink); dot(12.4f, 30f, 3f, ink) } }
+        Say(words, Modifier.weight(1f), bold = true); Icon(Icons.next, 22.dp)
+    }
 }
 
 /** A field for words, with a microphone when the phone has one that listens. */
@@ -205,79 +212,160 @@ fun Field(
 @Composable
 fun Picture(store: Store, name: String?, modifier: Modifier = Modifier, full: Boolean = false) {
     val p = photoOf(store, name, full)
-    Box(modifier.background(look.soft), Alignment.Center) {
-        if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (name == null) Icon(Icons.pack, 34.dp, look.dim)
+    Box(modifier.background(look.card.inside), Alignment.Center) {
+        if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
 
-/** A thing on the wall: its photo, its number, its room. */
+/** Gives a little under the finger. */
 @Composable
-fun Tile(store: Store, t: Thing, modifier: Modifier = Modifier, does: String = "", onClick: () -> Unit) {
+fun Modifier.springy(words: String? = null, on: Boolean? = null, onClick: () -> Unit): Modifier {
+    val touch = remember { MutableInteractionSource() }
+    val down by touch.collectIsPressedAsState()
+    val k by animateFloatAsState(if (down) .93f else 1f, spring(dampingRatio = .5f, stiffness = 900f), label = "press")
+    return graphicsLayer { scaleX = k; scaleY = k }.clickable(touch, null, role = Role.Button, onClick = onClick)
+        .then(if (words == null && on == null) Modifier else Modifier.semantics { words?.let { contentDescription = it }; on?.let { selected = it } })
+}
+
+/** Puts what it is on at these parts of the space it is given: .1 from the left, .2 from the top... */
+fun Modifier.at(l: Float, t: Float, r: Float, b: Float) = layout { m, c ->
+    val w = c.maxWidth; val h = c.maxHeight
+    val p = m.measure(Constraints.fixed(((r - l) * w).toInt().coerceAtLeast(0), ((b - t) * h).toInt().coerceAtLeast(0)))
+    layout(w, h) { p.place((l * w).toInt(), (t * h).toInt()) }
+}
+
+/** An open box seen from above, with the photo lying in it. */
+@Composable
+fun PhotoBox(store: Store, photo: String?, modifier: Modifier = Modifier) = Box(modifier) {
+    val card = look.card
+    Picture(store, photo, Modifier.fillMaxSize().at(.10f, .11f, .90f, .89f))
+    Canvas(Modifier.fillMaxSize()) {
+        val o = Rect(size.width * .10f, size.height * .11f, size.width * .90f, size.height * .89f)
+        depth(o); flaps(Rect(Offset.Zero, size), o, card, 0f)
+    }
+}
+
+/**
+ * A thing on the wall, as the box it is. While it is at the old home it stands open with its photo in it, and its number
+ * and room are on tape on the front flap. On the van and at the new home it is shut, with tape across.
+ */
+@Composable
+fun Tile(store: Store, t: Thing, modifier: Modifier = Modifier, does: String = "", open: Boolean = t.at != At.VAN && t.at != At.NEW, onClick: () -> Unit) {
     val name = store.move.name(t.to)
-    val tint = roomTint(store.move, t.to) ?: Tint(look.ground, look.ink)
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.aspectRatio(1f).clip(shape).border(1.dp, look.line, shape).clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { role = Role.Button; contentDescription = listOf(does, "${t.n}, $name", t.words).filter { it.isNotBlank() }.joinToString(". ") },
+    val tint = roomTint(store.move, t.to)
+    val back = tint?.back ?: Color(0xFFF6F4EF)
+    val front = tint?.front ?: BLACK
+    val card = look.card
+    Box(
+        modifier.aspectRatio(1f).springy(onClick = onClick)
+            .clearAndSetSemantics { role = Role.Button; onClick { onClick(); true }; contentDescription = listOf(does, "${t.n}, $name", t.words).filter { it.isNotBlank() }.joinToString(". ") },
     ) {
-        Picture(store, t.photos.firstOrNull(), Modifier.fillMaxWidth().weight(1f))
-        Row(Modifier.fillMaxWidth().background(tint.back).padding(horizontal = 7.dp, vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Number(t.n, 23.dp, tint.front)
-            Text(name, Modifier.weight(1f), tint.front, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 13.dp.fixed, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (open) {
+            Picture(store, t.photos.firstOrNull(), Modifier.fillMaxSize().at(.09f, .08f, .91f, .67f))
+            Canvas(Modifier.fillMaxSize()) {
+                val o = Rect(size.width * .09f, size.height * .08f, size.width * .91f, size.height * .67f)
+                depth(o); flaps(Rect(Offset.Zero, size), o, card, 0f)
+                tape(Rect(size.width * .005f, size.height * .705f, size.width * .995f, size.height * .955f), back)
+            }
+            // The name takes the room the number leaves it.
+            Label(t.n, name, front, Modifier.fillMaxSize().at(.005f, .705f, .995f, .955f))
+        } else {
+            Canvas(Modifier.fillMaxSize().padding(4.dp)) { shutBox(Rect(0f, 0f, size.width, size.height * .97f), card, t.n, tint, .50f, .36f) }
+            Box(Modifier.fillMaxSize().at(.06f, .77f, .94f, .95f), Alignment.Center) { Text(name, color = card.ink, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = 14.dp.fixed, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tight) }
         }
     }
 }
 
-/** A number on its room's colour, to tap as the thing goes past. */
+/** On a strip of tape: the number in marker, then the room, each as large as the strip lets it be. */
 @Composable
-fun NumberKey(move: Move, t: Thing, words: String, modifier: Modifier = Modifier, size: Dp = 34.dp, faded: Boolean = false, onClick: () -> Unit) {
-    val tint = roomTint(move, t.to)
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.clip(shape).background(if (faded) look.ground else tint?.back ?: look.ground)
-            .border(1.5.dp, if (faded) look.line else if (tint == null) look.ink else Color.Transparent, shape)
-            .clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { role = Role.Button; contentDescription = words },
-        Alignment.Center,
-    ) { Number(t.n, size, if (faded) look.dim else tint?.front ?: look.ink) }
+private fun Label(n: Int, name: String, ink: Color, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val tall = maxHeight
+    val high = tall * .68f
+    val wide = with(LocalDensity.current) { marksWidth(n, high.toPx()).toDp() }
+    Row(Modifier.fillMaxSize().padding(start = tall * .32f, end = tall * .16f), Arrangement.spacedBy(tall * .22f), Alignment.CenterVertically) {
+        Canvas(Modifier.size(wide, high)) { marks(n, Offset(size.width / 2, size.height / 2), size.height, ink) }
+        Text(name, Modifier.weight(1f), ink, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = (tall * .56f).coerceAtMost(22.dp).fixed, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Tight)
+    }
 }
 
-/** The one question. [on] is the present answer. A room that is missing is added on the spot. */
+/** A closed box with its number, to tap as it goes past. [coming]: not there yet; [faded]: opened, or gone. */
+@Composable
+fun NumberKey(move: Move, t: Thing, words: String, modifier: Modifier = Modifier, faded: Boolean = false, coming: Boolean = false, on: Color = look.ink, onClick: () -> Unit) {
+    val tint = roomTint(move, t.to)
+    val card = look.card
+    Canvas(modifier.springy(onClick = onClick).clearAndSetSemantics { role = Role.Button; onClick { onClick(); true }; contentDescription = words }) {
+        val r = Rect(Offset.Zero, size)
+        if (!faded && !coming) shutBox(r, card, t.n, tint) else {
+            val w = 1.6.dp.toPx(); val c = on.copy(alpha = if (faded) .45f else .8f)
+            if (coming) drawRoundRect(on.copy(alpha = .10f), cornerRadius = CornerRadius(size.minDimension * .08f))
+            drawRoundRect(c, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.minDimension * .08f), Stroke(w, pathEffect = if (faded) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+            marks(t.n, r.center, min(size.minDimension * .42f, size.width * .7f / marksWidth(t.n, 1f)), c)
+            if (faded) drawLine(c, Offset(size.width * .16f, size.height * .72f), Offset(size.width * .84f, size.height * .28f), 2.4.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+/** The one question, answered with a strip of the room's own tape. [on] is the present answer. */
 @Composable
 fun WhereTo(store: Store, on: String?, ask: Boolean = true, onPick: (String) -> Unit) {
     val move = store.move
     var adding by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     val add = { store.quietly { it.withRoom(name) }; name = ""; adding = false }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        move.rooms.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { r ->
-                    val t = tintOf(r.color)
-                    Answer(r.name, t.back, t.front, t.back, on == r.id, 60.dp, 23.sp, Modifier.weight(1f)) { onPick(r.id) }
-                }
-                if (pair.size == 1) Answer("Another room", look.ground, look.dim, look.line, false, 60.dp, 21.sp, Modifier.weight(1f)) { adding = !adding }
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        move.rooms.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                pair.forEachIndexed { i, r -> Strip(r.name, tintOf(r.color), on == r.id, row * 2 + i, Modifier.weight(1f)) { onPick(r.id) } }
+                if (pair.size == 1) Box(Modifier.weight(1f).clip(Round).border(1.5.dp, look.line, Round).press { adding = !adding }.heightIn(min = 58.dp), Alignment.Center) { Head("Another room", size = 21.sp, color = look.dim) }
             }
         }
-        if (move.rooms.size % 2 == 0) Say("Another room", Modifier.clip(Round).press { adding = !adding }.padding(horizontal = 4.dp, vertical = 12.dp), look.dim, bold = true)
+        if (move.rooms.size % 2 == 0) Say("Another room", Modifier.clip(Round).press { adding = !adding }.padding(horizontal = 4.dp, vertical = 10.dp), look.dim, bold = true)
         if (adding) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Field(name, { name = it }, "Name of the room", Modifier.weight(1f), "Name of the room", onDone = add)
             LineButton("Add", onClick = add)
         }
         Rest.entries.filter { ask || it != Rest.ASK }.chunked(3).forEach { three ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                three.forEach { r -> Answer(r.label, look.ground, look.ink, look.ink, on == r.id, 52.dp, 20.sp, Modifier.weight(1f)) { onPick(r.id) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                three.forEach { r -> Slip(r.label, Icons.of(r), on == r.id, Modifier.weight(1f)) { onPick(r.id) } }
                 repeat(3 - three.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+/** A strip of tape with a room's name on it. */
 @Composable
-private fun Answer(words: String, back: Color, front: Color, edge: Color, on: Boolean, high: Dp, size: TextUnit, modifier: Modifier, onClick: () -> Unit) = Box(
-    modifier.then(if (on) Modifier.border(4.dp, look.ink, RoundedCornerShape(19.dp)).padding(7.dp) else Modifier)
-        .clip(Round).background(back).border(1.5.dp, edge, Round).press(on = on, onClick = onClick).heightIn(min = high).padding(horizontal = 12.dp, vertical = 8.dp),
-    Alignment.Center,
-) { Text(words, color = front, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.05f, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+fun Strip(words: String, tint: Tint, on: Boolean, i: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ring by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 420 else 120), label = "ring")
+    val ink = look.ink
+    Box(
+        modifier.graphicsLayer { rotationZ = ((i * 37) % 5 - 2) * .34f }.springy(on = on, onClick = onClick)
+            .drawWithContent { tape(Rect(Offset.Zero, size), tint.back); drawContent(); if (ring > 0f) inset(-6.dp.toPx(), -7.dp.toPx()) { ring(ink, 4.dp.toPx(), ring) } }
+            .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center,
+    ) { Text(words, color = tint.front, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 25.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = Tight) }
+}
+
+/** A slip of paper, for the answers that are not rooms. */
+@Composable
+private fun Slip(words: String, icon: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ring by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 420 else 120), label = "ring")
+    val ink = look.ink
+    Column(
+        modifier.springy(on = on, onClick = onClick).drawWithContent { drawContent(); if (ring > 0f) inset(-4.dp.toPx(), -5.dp.toPx()) { ring(ink, 3.6.dp.toPx(), ring) } }
+            .paper().heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) { Icon(icon, 23.dp); Text(words, color = look.ink, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 19.sp, textAlign = TextAlign.Center, style = Tight) }
+}
+
+/** Paper lying on the ground: a clean edge and a soft shadow. */
+@Composable
+fun Modifier.paper(r: Dp = 5.dp): Modifier {
+    val l = look
+    return drawBehind {
+        val c = CornerRadius(r.toPx())
+        drawRoundRect(Color.Black.copy(alpha = if (l.night) .5f else .13f), Offset(0f, 2.5.dp.toPx()), size, c)
+        drawRoundRect(l.paper, cornerRadius = c); drawRoundRect(l.line, cornerRadius = c, style = Stroke(1.dp.toPx()))
+    }
+}
 
 /** Two or more choices side by side, one of them on. Four become two rows when the phone's text is large. */
 @Composable
@@ -310,6 +398,7 @@ fun Shutter(size: Dp, color: Color, modifier: Modifier = Modifier) = Canvas(modi
     val r = this.size.minDimension / 2
     drawCircle(color, r - 2.5.dp.toPx(), style = Stroke(5.dp.toPx()))
     drawCircle(color, r * .7f)
+    drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = .30f), Color.Transparent), Offset.Zero, Offset(this.size.width, this.size.height)), r * .7f)
 }
 
 /** The few icons, as strokes on a 24 by 24 square. */
@@ -322,6 +411,13 @@ object Icons {
     const val mic = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5.5 11a6.5 6.5 0 0 0 13 0 M12 17.5V21"
     const val more = "M4 7h16 M4 12h16 M4 17h16"
     const val tick = "M4 12.5l5.5 5.5L20 7"
+    const val car = "M3 16V12.500L5.500 7H18.500L21 12.500V16z M3 12.500H21 M5 18.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0 M16 18.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0"
+    const val store = "M3 21V8l9-5 9 5v13 M7 21V11h10v10 M7 14.500h10 M7 18h10"
+    const val ask = "M8 8.500C8.300 3.500 16.500 3.500 16.300 8.800C16.200 12.500 12.200 12.200 12.200 16 M12.200 20v.1"
+    const val sell = "M3 12.500V4h8.500L21 13.500 13.500 21z M7.500 8v.1"
+    const val give = "M4 9h16v4H4z M5.500 13v7.500h13V13 M12 9v11.500 M12 9C7 9 6 3.500 9 3.500S12 7 12 9C12 7 12 3.500 15 3.500S17 9 12 9"
+    const val bin = "M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6"
+    fun of(r: Rest) = when (r) { Rest.CAR -> car; Rest.STORE -> store; Rest.ASK -> ask; Rest.SELL -> sell; Rest.GIVE -> give; Rest.BIN -> bin }
     const val pencil = "M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z"
 }
 

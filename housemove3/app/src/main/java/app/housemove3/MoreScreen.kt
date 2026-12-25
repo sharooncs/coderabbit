@@ -1,5 +1,11 @@
 package app.housemove3
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -88,8 +94,16 @@ fun MoreScreen(store: Store, over: Over) {
         }
     }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp, 14.dp, 16.dp, 90.dp), Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Head("More", Modifier.weight(1f), 36.sp); Close { over.close() } }
+    val card = look.card
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+      Box(Modifier.fillMaxWidth().drawBehind { cartonSide(card, 14.dp.toPx()) }.padding(start = 20.dp, end = 16.dp, top = statusTop + 14.dp, bottom = 36.dp)) {
+        Column(Modifier.padding(end = 60.dp), Arrangement.spacedBy(14.dp)) {
+            Head("More", size = 44.sp, color = card.ink)
+            Canvas(Modifier.size(120.dp, 36.dp)) { cartonPrint(0f, 0f, size.height * .94f, card.print.copy(alpha = .75f)) }
+        }
+      }
+      Column(Modifier.padding(16.dp, 8.dp, 16.dp, 90.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
         if (busy) Say("One moment…", bold = true)
         Line("Rooms of the new home", "Add, rename or remove. ${move.rooms.size} now.") { over.show("rooms") }
         if (move.things.isNotEmpty()) {
@@ -111,12 +125,15 @@ fun MoreScreen(store: Store, over: Over) {
             }
         }
         Say("HouseMove ${BuildConfig.VERSION_NAME}. Your photos and lists stay on this phone unless you send them. This app cannot use the internet.", Modifier.padding(top = 10.dp), look.dim, 15.sp)
+      }
+    }
+    Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp)) { over.close() }
     }
 }
 
 @Composable
 private fun Line(head: String, words: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(Round).border(1.5.dp, look.ink, Round).press(onClick = onClick).heightIn(min = 70.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    Modifier.fillMaxWidth().springy(onClick = onClick).paper().heightIn(min = 72.dp).padding(16.dp, 13.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Head(head, size = 25.sp); Say(words, color = look.dim, size = 16.sp) }
     Icon(Icons.next, 22.dp)

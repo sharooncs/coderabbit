@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -135,7 +137,7 @@ class WalkTest {
         rule.onNodeWithText("Bin").performScrollTo().performClick(); rule.waitForIdle(); calm()
         rule.onNodeWithText("Gone").performScrollTo().performClick(); press("Close"); calm()
         see("Nothing left behind"); shot("13b-nothing-left")
-        calm(); rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Keys are handed over")); rule.onNodeWithText("Keys are handed over").performClick(); rule.waitForIdle(); assertEquals(setOf("Keys are handed over"), store.move.checks)
+        calm(); rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }; rule.waitForIdle(); shot("13c-last-look"); rule.onNodeWithText("Keys are handed over").performClick(); rule.waitForIdle(); assertEquals(setOf("Keys are handed over"), store.move.checks)
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Off the van")); tap("Off the van"); see("still on"); shot("14-unload")
         press("2, " + store.move.name(store.move.get(2)!!.to)); see("Tap for the next one"); shot("15-sign")
         tap("Tap for the next one"); assertEquals(At.NEW, store.move.get(2)!!.at)

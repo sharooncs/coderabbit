@@ -1,5 +1,12 @@
 package app.housemove3
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -95,7 +102,8 @@ fun App(store: Store, camera: Viewfinder, eyes: Eyes) {
         } else {
             BackHandler(over.isEmpty() && tab != "pack") { tab = "pack" }
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                // Pack, and Find's house, reach up under the status bar by themselves.
+                Box(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(if (tab == "pack") WindowInsetsSides.Horizontal else WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                     when (tab) {
                         "pack" -> PackScreen(store, sheet)
                         "move" -> MoveScreen(store, sheet, unloading) { unloading = it }
@@ -151,12 +159,15 @@ private fun Tabs(now: String, go: (String) -> Unit) = Column(Modifier.background
     Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
         for ((id, words, icon) in listOf(Triple("pack", "Pack", Icons.pack), Triple("move", "Move", Icons.move), Triple("find", "Find", Icons.find))) {
             val on = id == now
-            Column(
-                Modifier.weight(1f).press(on = on) { go(id) }.padding(bottom = 9.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.fillMaxWidth().height(4.dp).background(if (on) look.ink else look.ground))
-                Icon(icon, 26.dp, if (on) look.ink else look.dim, Modifier.padding(top = 4.dp))
-                Text(words, color = if (on) look.ink else look.dim, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = 21.dp.fixed)
+            val ink = look.ink
+            // The one you are on is underlined with the marker.
+            val line by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 260 else 90), label = "tab")
+            Column(Modifier.weight(1f).springy(on = on) { go(id) }.padding(top = 9.dp, bottom = 5.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+                Icon(icon, 26.dp, if (on) ink else look.dim)
+                Text(words, color = if (on) ink else look.dim, fontFamily = Heavy, fontWeight = FontWeight.Bold, fontSize = 21.dp.fixed)
+                Canvas(Modifier.size(58.dp, 8.dp)) {
+                    if (line > 0f) drawPath(Path().apply { moveTo(2.dp.toPx(), size.height * .62f); quadraticTo(size.width * .4f * line, size.height * .18f, size.width * line, size.height * .48f) }, ink, style = Stroke(4.5.dp.toPx(), cap = StrokeCap.Round))
+                }
             }
         }
     }

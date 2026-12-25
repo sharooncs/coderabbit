@@ -1,5 +1,24 @@
 package app.housemove3
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
@@ -64,40 +83,84 @@ import kotlinx.coroutines.withContext
 fun PackScreen(store: Store, over: Over) {
     val move = store.move
     LazyVerticalGrid(
-        GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+        GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(bottom = 5.dp), Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Head("Our move", Modifier.weight(1f))
-                    Box(Modifier.size(50.dp).clip(CircleShape).border(1.5.dp, look.ink, CircleShape).press("More") { over.show("more") }, Alignment.Center) { Icon(Icons.more, 24.dp) }
-                }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.ink).press("Photograph the next box, number ${move.next()}") { over.show("camera") }
-                        .padding(20.dp, 16.dp, 18.dp, 16.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Number(move.next(), if (move.next() > 999) 76.dp else 104.dp, look.ground)
-                        Head("Photograph the next box", Modifier.padding(top = 10.dp), 25.sp, look.ground)
-                    }
-                    Shutter(78.dp, look.ground)
-                }
+                Carton(move, over)
                 if (move.waiting.isNotEmpty()) Waits(if (move.waiting.size == 1) "1 photo is waiting for a room" else "${move.waiting.size} photos are waiting for a room") { over.show("place") }
                 Undecided(move, over)
-                if (needsCopy(move, System.currentTimeMillis())) Waits("Save a copy, in case this phone gets lost") { over.show("more") }
+                if (needsCopy(move, System.currentTimeMillis())) Waits("Save a copy, in case this phone gets lost", question = false) { over.show("more") }
             }
         }
         if (move.things.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-            Column(Modifier.clip(RoundedCornerShape(20.dp)).background(look.soft).padding(20.dp), Arrangement.spacedBy(8.dp)) {
-                Head("How it works", size = 27.sp)
-                Say("Fill a box and photograph it while it is open. Write its number big on two sides. Tap the room it goes to.")
-                Say("Sofas and beds get a number too: write it on a strip of tape.")
-                Say("Already took photos with your camera? Tap the round button, then Photos from the phone.")
+            HowItWorks()
+        }
+        items(move.things.sortedByDescending { it.n }, key = { it.n }) { t -> Tile(store, t, Modifier.animateItem()) { over.show("thing", t.n) } }
+    }
+}
+
+/** The side of the next box, across the whole top of the screen, with its number on it. All of it is the button. */
+@Composable
+private fun Carton(move: Move, over: Over) {
+    val card = look.card
+    val n = move.next()
+    val written = remember(n) { Animatable(0f) }
+    LaunchedEffect(n) { written.animateTo(1f, tween(700, 180, LinearEasing)) }
+    Box(Modifier.bleed(16.dp).fillMaxWidth().drawBehind { cartonSide(card, 16.dp.toPx()) }.padding(bottom = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { over.show("camera") }
+                .semantics { contentDescription = "Photograph the next box, number $n" }.padding(start = 20.dp, end = 20.dp, top = statusTop + 14.dp, bottom = 20.dp),
+        ) {
+            Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { Head("Our move", Modifier.weight(1f).padding(end = 60.dp), color = card.ink) }
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.weight(1f).height(156.dp)) {
+                    val high = minOf(size.height * .96f, size.width * .86f / marksWidth(n, 1f))
+                    marks(n, Offset(marksWidth(n, high) / 2 + 6.dp.toPx(), size.height / 2), high, card.ink, written.value)
+                }
+                Shutter(92.dp, card.ink)
+            }
+            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Head("Photograph the next box", Modifier.weight(1f), 26.sp, card.ink)
+                Canvas(Modifier.padding(start = 12.dp).size(98.dp, 30.dp)) { cartonPrint(0f, 0f, size.height * .92f, card.print.copy(alpha = .72f)) }
             }
         }
-        items(move.things.sortedByDescending { it.n }, key = { it.n }) { t -> Tile(store, t) { over.show("thing", t.n) } }
+        val ink = card.ink
+        Box(Modifier.align(Alignment.TopEnd).padding(top = statusTop + 14.dp, end = 16.dp).size(50.dp).clip(CircleShape).border(2.dp, ink, CircleShape).press("More") { over.show("more") }, Alignment.Center) { Icon(Icons.more, 24.dp, ink) }
     }
+}
+
+/** The three steps, drawn. */
+@Composable
+private fun HowItWorks() {
+    val card = look.card
+    Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(20.dp)) {
+        Head("How it works", size = 30.sp)
+        for ((i, words) in listOf("Fill a box and photograph it while it is open.", "Write its number big on two sides. Sofas and beds get one too, on a strip of tape.", "Tap the room it goes to.").withIndex()) {
+            Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                Canvas(Modifier.size(104.dp, 88.dp)) {
+                    val all = Rect(Offset.Zero, size)
+                    when (i) {
+                        0 -> { val o = Rect(size.width * .13f, size.height * .13f, size.width * .87f, size.height * .87f); drawRect(card.inside, o.topLeft, o.size); Things(o); depth(o); flaps(all, o, card, 0f) }
+                        1 -> { drawRoundRect(card.face, cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())); ribs(all, card.shade.copy(alpha = .18f), 4.dp.toPx()); marks(1, all.center, size.height * .72f, card.ink) }
+                        else -> { shutBox(Rect(6.dp.toPx(), 0f, size.width - 6.dp.toPx(), size.height * .96f), card, 1, tintOf(0)) }
+                    }
+                }
+                Say(words, Modifier.weight(1f), size = 18.sp)
+            }
+        }
+        Say("Already took photos with your camera? Tap the round button, then Photos from the phone.", color = look.dim)
+    }
+}
+
+/** A kettle, a book and a mug, for the drawing of an open box. */
+private fun DrawScope.Things(o: Rect) {
+    val k = o.width / 100f
+    translate(o.left, o.top) { scale(k, k, Offset.Zero) {
+        rotate(-14f, Offset(30f, 34f)) { box(14f, 14f, 32f, 42f, Color(0xFFB9BEC4), 2f); box(14f, 14f, 6f, 42f, Color(0xFF8C9298)); box(24f, 22f, 16f, 9f, Color(0xFFF4F4F2)) }
+        dot(70f, 30f, 17f, Color(0xFFF7F7F5)); dot(70f, 30f, 10.5f, Color(0xFFDADDDF)); rotate(9f, Offset(58f, 62f)) { box(42f, 50f, 30f, 27f, Color(0xFF2E3136), 5f); drawCircle(Color(0xFF2E3136), 9f, Offset(75f, 63f), style = androidx.compose.ui.graphics.drawscope.Stroke(4f)); box(46f, 53f, 5f, 21f, Color.White.copy(alpha = .16f), 2f) }
+    } }
 }
 
 /** After eight things and two days, or twenty more things, since the last copy. */
@@ -153,6 +216,14 @@ fun CameraScreen(store: Store, camera: Viewfinder, over: Over) {
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             camera.Show(Modifier.fillMaxSize()) { snap = it }
+            // The camera looks down into the box: its flaps fold open as it starts.
+            val card = look.card
+            val shut = remember { Animatable(1f) }
+            LaunchedEffect(Unit) { shut.animateTo(0f, tween(620, 60, FastOutSlowInEasing)) }
+            Canvas(Modifier.fillMaxSize()) {
+                val m = 26.dp.toPx(); val o = Rect(m, m, size.width - m, size.height - m)
+                flaps(Rect(Offset.Zero, size), o, card, shut.value)
+            }
             if (busy) Say("One moment…", Modifier.clip(Round).background(Color.Black).padding(18.dp, 12.dp), Color.White, bold = true)
         }
         Row(Modifier.navigationBarsPadding().padding(12.dp, 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,10 +264,22 @@ fun WordsField(value: String, onValue: (String) -> Unit, words: String, hint: St
     }
 }
 
+private data class Sealed(val n: Int, val tint: Tint?, val photo: String)
+
 /** The number to write on the box, what is in it, and the one question. For the first photo that waits. */
 @Composable
 fun PlaceScreen(store: Store, over: Over) {
     val move = store.move
+    // Just answered: its box is shut and taped before the next one, or the wall, comes.
+    var sealed by remember { mutableStateOf<Sealed?>(null) }
+    sealed?.let { s ->
+        val done = remember(s) { Animatable(0f) }
+        LaunchedEffect(s) { done.animateTo(1f, tween(1050, easing = LinearEasing)); if (store.move.waiting.isEmpty()) over.close(); sealed = null }
+        Column(Modifier.fillMaxSize().background(look.ground)) {
+            Box(Modifier.graphicsLayer { val go = ((done.value - .92f) / .08f).coerceIn(0f, 1f); scaleX = 1f - go * .4f; scaleY = scaleX; alpha = 1f - go }) { BigBox(store, listOf(s.photo), s.n, s.tint, done.value) { } }
+        }
+        return
+    }
     val photo = move.waiting.firstOrNull()
     if (photo == null) { LaunchedEffect(Unit) { over.close() }; return }
     val focus = LocalFocusManager.current
@@ -209,25 +292,18 @@ fun PlaceScreen(store: Store, over: Over) {
     fun put(to: String) {
         if (taken || bad) return
         focus.clearFocus()
+        sealed = Sealed(n, roomTint(move, to), photo)
         val thing = Thing(n, to, words = words.trim(), photos = listOf(photo))
         store.change(when {
             to == Rest.ASK.id -> "$n is waiting for an answer"
             to in Rest.stays -> "$n: ${move.name(to)}"
             else -> "$n goes to ${move.name(to)}"
         }) { it.copy(things = it.things + thing, waiting = it.waiting - photo) }
-        if (store.move.waiting.isEmpty()) over.close()
     }
 
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState(), enabled = true)) {
-        Box {
-            Picture(store, photo, Modifier.fillMaxWidth().height(250.dp), full = true)
-            Row(
-                Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(topEnd = 20.dp)).background(look.ink)
-                    .press("Number $n. Tap to use another number") { typed = if (typed == null) "$n" else null }.padding(16.dp, 9.dp, 20.dp, 9.dp),
-                Arrangement.spacedBy(13.dp), Alignment.CenterVertically,
-            ) { Number(n, 68.dp, look.ground); Head("Write this on\ntwo sides", size = 22.sp, color = look.ground) }
-            Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { over.close() }
-        }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+            BigBox(store, listOf(photo), n, null, onNumber = { typed = if (typed == null) "$n" else null }) { Head("Write this on\ntwo sides", size = 24.sp, color = look.card.ink) }
         Column(Modifier.padding(16.dp, 16.dp, 16.dp, 20.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             if (move.waiting.size > 1) Say("${move.waiting.size - 1} more after this one", color = look.dim)
             if (typed != null) {
@@ -244,6 +320,8 @@ fun PlaceScreen(store: Store, over: Over) {
                 Under("Throw photo away") { store.change("Photo thrown away") { it.copy(waiting = it.waiting - photo) }; if (store.move.waiting.isEmpty()) over.close() }
             }
         }
+        }
+        Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { over.close() }
     }
 }
 
@@ -251,6 +329,16 @@ fun PlaceScreen(store: Store, over: Over) {
 @Composable
 fun Under(words: String, onClick: () -> Unit) = Box(Modifier.clip(Round).press(onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 4.dp), Alignment.CenterStart) {
     androidx.compose.material3.Text(words, color = look.ink, fontFamily = Body, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 16.sp, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+}
+
+/** A room as its poster, its name on the floor below: grey until the new home has it, then in its own colour. */
+@Composable
+private fun RoomCard(name: String, back: Color, front: Color, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) {
+    val floor = remember(back) { Shades(back).dim }
+    Column(modifier.clip(RoundedCornerShape(10.dp)).background(floor)) {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(400f / 250f)) { poster(name, back) }
+        Row(Modifier.heightIn(min = 46.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { Head(name, Modifier.weight(1f).padding(vertical = 6.dp), 22.sp, front, 2); end() }
+    }
 }
 
 private val IDEAS = listOf("Kitchen", "Living room", "Bedroom", "Bathroom", "Kids’ room", "Hall", "Study", "Garage", "Dining room", "Guest room", "Laundry", "Balcony", "Garden", "Loft", "Storeroom")
@@ -270,35 +358,45 @@ fun RoomsScreen(store: Store, first: Boolean, onDone: () -> Unit) {
                 if (!first) Close(onClick = onDone)
             }
             Say("Each room gets its own colour. You can change these at any time.", color = look.dim)
-            move.rooms.forEach { r ->
-                val t = tintOf(r.color)
-                val going = move.things.count { it.to == r.id }
-                if (renaming == r.id) {
-                    var name by rememberSaveable(r.id) { mutableStateOf(r.name) }
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        val save = {
-                            val clean = name.trim().take(24)
-                            if (clean.isNotEmpty() && move.rooms.none { it.id != r.id && it.name.equals(clean, true) }) store.change(null) { m -> m.copy(rooms = m.rooms.map { if (it.id == r.id) it.copy(name = clean) else it }) }
-                            renaming = null
+            move.rooms.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { r ->
+                        val t = tintOf(r.color)
+                        RoomCard(r.name, t.back, t.front, Modifier.weight(1f)) {
+                            Box(Modifier.size(44.dp, 46.dp).clip(CircleShape).press("Rename ${r.name}") { sure = null; renaming = if (renaming == r.id) null else r.id }, Alignment.Center) { Icon(Icons.pencil, 20.dp, t.front) }
+                            Box(Modifier.size(44.dp, 46.dp).clip(CircleShape).press("Remove ${r.name}") {
+                                renaming = null
+                                if (move.things.any { it.to == r.id } && sure != r.id) sure = r.id else { sure = null; store.change("${r.name} removed") { it.without(r) } }
+                            }, Alignment.Center) { Icon(Icons.close, 20.dp, t.front) }
                         }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+                pair.firstOrNull { it.id == renaming }?.let { r ->
+                    var name by rememberSaveable(r.id) { mutableStateOf(r.name) }
+                    val save = {
+                        val clean = name.trim().take(24)
+                        if (clean.isNotEmpty() && move.rooms.none { it.id != r.id && it.name.equals(clean, true) }) store.change(null) { m -> m.copy(rooms = m.rooms.map { if (it.id == r.id) it.copy(name = clean) else it }) }
+                        renaming = null
+                    }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         Field(name, { name = it }, "New name for ${r.name}", Modifier.weight(1f), onDone = save)
                         LineButton("Save", onClick = save)
                     }
-                } else Row(Modifier.fillMaxWidth().clip(Round).background(t.back).heightIn(min = 56.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Head(r.name, Modifier.weight(1f), 24.sp, t.front, 1)
-                    Box(Modifier.size(52.dp).clip(CircleShape).press("Rename ${r.name}") { renaming = r.id }, Alignment.Center) { Icon(Icons.pencil, 22.dp, t.front) }
-                    Box(Modifier.size(52.dp).clip(CircleShape).press("Remove ${r.name}") { if (going > 0 && sure != r.id) sure = r.id else { sure = null; store.change("${r.name} removed") { it.without(r) } } }, Alignment.Center) { Icon(Icons.close, 22.dp, t.front) }
                 }
-                if (sure == r.id && going > 0) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Say("$going ${if (going == 1) "thing goes" else "things go"} here. Without the room, ${if (going == 1) "it waits" else "they wait"} for a new answer.", Modifier.weight(1f))
-                    LineButton("Remove") { sure = null; store.change("${r.name} removed") { it.without(r) } }
+                pair.firstOrNull { it.id == sure }?.let { r ->
+                    val going = move.things.count { it.to == r.id }
+                    if (going > 0) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Say("$going ${if (going == 1) "thing goes" else "things go"} to ${r.name}. Without the room, ${if (going == 1) "it waits" else "they wait"} for a new answer.", Modifier.weight(1f))
+                        LineButton("Remove") { sure = null; store.change("${r.name} removed") { it.without(r) } }
+                    }
                 }
             }
             Head(if (move.rooms.isEmpty()) "Tap the ones it has" else "Add another", Modifier.padding(top = 10.dp), 24.sp)
             val left = IDEAS.filter { i -> move.rooms.none { it.name.equals(i, true) } }
             left.chunked(2).forEach { two ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    two.forEach { LineButton(it, Modifier.weight(1f)) { add(it) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    two.forEach { RoomCard(it, if (look.night) Color(0xFF474B52) else Color(0xFFC3C7CC), if (look.night) Color.White else Color(0xFF121314), Modifier.weight(1f).springy { add(it) }) }
                     if (two.size == 1) Spacer(Modifier.weight(1f))
                 }
             }

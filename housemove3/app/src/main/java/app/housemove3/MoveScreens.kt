@@ -1,5 +1,12 @@
 package app.housemove3
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.Canvas
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,9 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -92,14 +97,17 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
     // Going from loading to unloading starts at the top again.
     val scroll = key(unloading) { rememberLazyGridState() }
     LazyVerticalGrid(
-        if (few) GridCells.Adaptive(140.dp) else GridCells.Adaptive(58.dp), Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+        if (few) GridCells.Adaptive(140.dp) else GridCells.Adaptive(60.dp), Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(16.dp, 14.dp, 16.dp, 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
             Column(wide.padding(bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
                 Choice(listOf("Onto the van" to !unloading, "Off the van" to unloading)) { onUnloading(it == 1) }
+                val settled = unloading && home.isEmpty() && van.isEmpty() && there > 0
+                if (settled) HomeScene(move, Modifier.bleed(16.dp).fillMaxWidth().aspectRatio(400f / 214f))
+                else VanScene(move, van, if (unloading) van.size + there else all.size, !unloading && home.isEmpty() && van.isNotEmpty(), Modifier.bleed(16.dp).fillMaxWidth().aspectRatio(400f / 214f))
                 Row(Modifier.semantics(mergeDescendants = true) { }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Number(left.size, 108.dp)
+                    Box(Modifier.height(74.dp), Alignment.Center) { Number(left.size, 104.dp, modifier = Modifier.wrapContentHeight(unbounded = true)) }
                     Head(if (unloading) "still on\nthe van" else "left to\nload", size = 25.sp)
                 }
                 Box(wide.height(10.dp).clip(RoundedCornerShape(5.dp)).background(look.soft)) {
@@ -109,8 +117,8 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
             }
         }
         items(left, key = { it.n }) { t ->
-            if (few) Tile(store, t, does = if (unloading) "Take off the van" else "Load") { tap(t) }
-            else NumberKey(move, t, "${t.n}, ${move.name(t.to)}", Modifier.aspectRatio(1f)) { tap(t) }
+            if (few) Tile(store, t, Modifier.animateItem(), if (unloading) "Take off the van" else "Load") { tap(t) }
+            else NumberKey(move, t, "${t.n}, ${move.name(t.to)}", Modifier.animateItem().aspectRatio(1f)) { tap(t) }
         }
         item(key = "under", span = { GridItemSpan(maxLineSpan) }) {
             Column(wide.padding(top = 6.dp), Arrangement.spacedBy(12.dp)) {
@@ -152,7 +160,7 @@ fun MoveScreen(store: Store, over: Over, unloading: Boolean, onUnloading: (Boole
                     Head("On the van", Modifier.padding(top = 10.dp), 25.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         van.forEach { t ->
-                            NumberKey(move, t, "Put ${t.n} back", Modifier.height(48.dp).widthIn(min = 48.dp).padding(0.dp), 23.dp) {
+                            NumberKey(move, t, "Put ${t.n} back", Modifier.size(52.dp)) {
                                 store.change("${t.n} is back at the old home") { m -> m.edit(t.n) { it.copy(at = At.OLD) } }
                             }
                         }
@@ -174,15 +182,10 @@ private fun Panel(head: String, words: String) = Column(Modifier.fillMaxWidth().
 fun SignScreen(store: Store, over: Over) {
     val t = store.move.get(over.n)
     if (t == null) { LaunchedEffect(Unit) { over.close() }; return }
-    LaunchedEffect(over.n) { delay(3_500); over.close() }
-    val tint = roomTint(store.move, t.to) ?: Tint(look.ground, look.ink)
-    Column(
-        Modifier.fillMaxSize().background(tint.back).press("${t.n}, ${store.move.name(t.to)}. Tap for the next one") { over.close() }.padding(20.dp),
-        Arrangement.Center, Alignment.CenterHorizontally,
-    ) {
-        Number(t.n, if (t.n > 99) 190.dp else 250.dp, tint.front)
-        Head(store.move.name(t.to), Modifier.padding(top = 22.dp), 60.dp.fixed, tint.front, align = TextAlign.Center)
-        Say("Tap for the next one", Modifier.padding(top = 22.dp, bottom = 70.dp), tint.front, bold = true)
+    LaunchedEffect(over.n) { delay(4_200); over.close() }
+    val name = store.move.name(t.to)
+    Box(Modifier.fillMaxSize().press("${t.n}, $name. Tap for the next one") { over.close() }) {
+        DoorScene(t.n, name, roomTint(store.move, t.to) ?: Tint(Color(0xFFE9EBED), Color(0xFF121314)))
     }
 }
 
@@ -193,8 +196,9 @@ fun AskScreen(store: Store, over: Over) {
     val move = store.move
     val t = move.undecided().firstOrNull()
     if (t == null) { LaunchedEffect(Unit) { over.close() }; return }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PhotoTop(store, t, over)
+        PhotoTop(store, t)
         Column(Modifier.padding(16.dp, 16.dp, 16.dp, 84.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             if (t.words.isNotBlank()) Say(t.words, size = 18.sp)
             Head("Where should this go?")
@@ -208,6 +212,8 @@ fun AskScreen(store: Store, over: Over) {
             WhereTo(store, null, ask = false) { to -> store.change("${t.n}: ${move.name(to)}") { it.send(t.n, to) } }
         }
     }
+    Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { over.close() }
+    }
 }
 
 /** Puts [file] on [send] for another app to read, through the only folder this app shares. */
@@ -220,15 +226,12 @@ fun attach(context: android.content.Context, send: Intent, file: File, name: Str
 }
 
 @Composable
-private fun PhotoTop(store: Store, t: Thing, over: Over) = Box {
-    if (t.photos.size > 1) LazyRow(Modifier.fillMaxWidth().height(250.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(t.photos, key = { it }) { Picture(store, it, Modifier.fillParentMaxWidth(.88f).height(250.dp), full = true) }
-    } else Picture(store, t.photos.firstOrNull(), Modifier.fillMaxWidth().height(250.dp), full = true)
-    val tint = roomTint(store.move, t.to) ?: Tint(look.ink, look.ground)
-    Row(Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(topEnd = 20.dp)).background(tint.back).padding(16.dp, 9.dp, 20.dp, 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
-        Number(t.n, 68.dp, tint.front); Head(store.move.name(t.to), size = 25.sp, color = tint.front)
+private fun PhotoTop(store: Store, t: Thing) {
+    val tint = roomTint(store.move, t.to)
+    BigBox(store, t.photos, t.n, tint) {
+        val back = tint?.back ?: Color(0xFFF6F4EF)
+        Box(Modifier.drawBehind { tape(Rect(Offset.Zero, size), back) }.heightIn(min = 46.dp).padding(horizontal = 18.dp, vertical = 6.dp), Alignment.Center) { Head(store.move.name(t.to), size = 24.sp, color = tint?.front ?: Color(0xFF17130F), lines = 2) }
     }
-    Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { over.close() }
 }
 
 /** One thing: what is in it, where it is, where it goes. */
@@ -240,8 +243,9 @@ fun ThingScreen(store: Store, over: Over) {
     var words by rememberSaveable(t.n) { mutableStateOf(t.words) }
     fun keep() { val w = words.trim(); store.quietly { m -> m.edit(t.n) { it.copy(words = w) } } }
     DisposableEffect(t.n) { onDispose { keep() } }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
-        PhotoTop(store, t, over)
+        PhotoTop(store, t)
         Column(Modifier.padding(16.dp, 16.dp, 16.dp, 84.dp).navigationBarsPadding(), Arrangement.spacedBy(12.dp)) {
             WordsField(words, { words = it }, "What is in it", "What’s in it?", onDone = ::keep)
             if (!t.seen.isNullOrBlank()) Say("Search also finds what the phone saw: ${t.seen}", color = look.dim, size = 15.sp, lines = 3)
@@ -259,6 +263,8 @@ fun ThingScreen(store: Store, over: Over) {
                 Under("Remove ${t.n}") { over.close(); store.change("${t.n} removed") { m -> m.copy(things = m.things.filter { it.n != t.n }) } }
             }
         }
+    }
+    Close(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { over.close() }
     }
 }
 
@@ -280,7 +286,7 @@ fun FindScreen(store: Store, over: Over, query: String, onQuery: (String) -> Uni
             if (found.isEmpty()) item(key = "none") { Panel("No box mentions that", "Try another word, or clear the search and look at the photos of the room it belongs to.") }
             items(found, key = { it.n }) { t ->
                 Row(Modifier.fillMaxWidth().clip(Round).press { over.show("thing", t.n) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Picture(store, t.photos.firstOrNull(), Modifier.size(112.dp, 90.dp).clip(RoundedCornerShape(12.dp)))
+                    PhotoBox(store, t.photos.firstOrNull(), Modifier.size(126.dp, 100.dp))
                     Column(Modifier.weight(1f)) {
                         Head("${t.n}, ${move.name(t.to)}", size = 26.sp, lines = 2)
                         if (t.words.isNotBlank()) Say(t.words, size = 16.sp, lines = 2)
@@ -290,20 +296,54 @@ fun FindScreen(store: Store, over: Over, query: String, onQuery: (String) -> Uni
             }
         } else {
             if (move.things.isEmpty()) item(key = "empty") { Panel("Nothing to find yet", "Once boxes have photos, look for anything here by what was said, by room, or by number.") }
-            val groups = move.rooms.map { it.id to it.name } + Rest.entries.map { it.id to it.label }
-            items(groups.filter { (id, _) -> move.things.any { it.to == id } }, key = { it.first }) { (id, name) ->
-                val here = move.things.filter { it.to == id }.sortedBy { it.n }
-                val opened = here.count { it.at == At.OPEN }
-                Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Head(name, Modifier.weight(1f), 25.sp)
-                        if (opened > 0) Say(if (opened == here.size) "All opened" else "${here.size - opened} still closed", color = look.dim, size = 15.sp)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        here.forEach { t -> NumberKey(move, t, "${t.n}, $name", Modifier.height(48.dp).widthIn(min = 48.dp), 23.dp, faded = t.at == At.OPEN || t.at == At.GONE) { over.show("thing", t.n) } }
-                    }
+            if (move.things.isNotEmpty()) item(key = "house") { House(move, over) }
+            items(Rest.entries.filter { r -> move.things.any { it.to == r.id } }, key = { it.id }) { r ->
+                Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icon(Icons.of(r), 26.dp); Head(r.label, size = 25.sp) }
+                    Boxes(move, move.things.filter { it.to == r.id }, r.label, look.ink, over)
                 }
             }
         }
+    }
+}
+
+/** The new home cut open: every room with the boxes that stand in it, and the outlines of those still to come. */
+@Composable
+private fun House(move: Move, over: Over) {
+    val wall = wallColor
+    Column(Modifier.padding(top = 6.dp)) {
+        Roof(Modifier.fillMaxWidth().height(74.dp))
+        Column(Modifier.fillMaxWidth().background(wall).padding(5.dp), Arrangement.spacedBy(5.dp)) {
+            move.rooms.chunked(2).forEach { pair ->
+                Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(5.dp)) { pair.forEach { RoomView(move, it, over, Modifier.weight(1f).fillMaxHeight()) } }
+            }
+        }
+        Box(Modifier.bleed(8.dp).fillMaxWidth().height(9.dp).background(if (look.night) Color(0xFF5B6069) else Color(0xFF8D9298)))
+    }
+}
+
+@Composable
+private fun RoomView(move: Move, room: Room, over: Over, modifier: Modifier) {
+    val tint = tintOf(room.color)
+    val s = remember(tint) { Shades(tint.back) }
+    val here = move.things.filter { it.to == room.id }
+    val coming = here.count { it.at == At.OLD || it.at == At.VAN }
+    val shut = here.count { it.at == At.NEW }
+    Column(modifier.background(s.dim)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(400f / 250f)) {
+            Canvas(Modifier.fillMaxSize()) { poster(room.name, tint.back) }
+        }
+        Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 2.dp)) {
+            Head(room.name, size = 22.sp, color = tint.front, lines = 2)
+            if (here.isNotEmpty()) Say(if (coming > 0) "$coming to come" else if (shut > 0) "$shut still closed" else "All opened", color = tint.front, size = 14.sp, bold = true)
+        }
+        Box(Modifier.padding(10.dp, 8.dp, 6.dp, 12.dp)) { Boxes(move, here, room.name, tint.front, over) }
+    }
+}
+
+@Composable
+private fun Boxes(move: Move, things: List<Thing>, name: String, on: Color, over: Over) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    things.sortedBy { it.n }.forEach { t ->
+        NumberKey(move, t, "${t.n}, $name", Modifier.size(48.dp), t.at == At.OPEN || t.at == At.GONE, t.at == At.OLD || t.at == At.VAN, on) { over.show("thing", t.n) }
     }
 }
