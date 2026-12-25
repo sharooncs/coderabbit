@@ -14,7 +14,17 @@ export async function cut(src, top, rows) {
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
+  let pen = null;
   addEventListener('message', async ({ data: { src, top, rows } }) => {
-    try { const piece = await cut(src, top, rows); postMessage(piece, [piece]); } catch { from = ''; postMessage(null); }
+    try {
+      const piece = await cut(src, top, rows), { width, height } = piece;
+      // As plain pixels. The piece itself would do, but Safari's engine sends it over scrambled.
+      pen ??= new OffscreenCanvas(width, rows).getContext('2d', { willReadFrequently: true });
+      if (pen.canvas.width !== width) pen.canvas.width = width;
+      pen.drawImage(piece, 0, 0);
+      piece.close();
+      const pixels = pen.getImageData(0, 0, width, height);
+      postMessage(pixels, [pixels.data.buffer]);
+    } catch { from = ''; postMessage(null); }
   });
 }

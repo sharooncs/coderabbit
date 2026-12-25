@@ -4,9 +4,10 @@ import { STRIDE } from './media.js';
 import { ICONS } from './icons.js';
 import { Sound } from './sound.js';
 
-const REST = 0.4;    // How long the page stays at the last stop before it moves on, in strides.
+const REST = 0.4;    // How long the page stays at the last stop before it moves on, in strides. Not on a touch screen.
 const BRISK = 0.46;  // A brisk walk, in strides a second. Most rooms are one stride apart.
 const OFF = 0.55, HALT = 0.75; // How long the camera takes to get up to speed, and to come to a halt, in seconds.
+const PATIENCE = 1200, SAY = 350, LEAD = 40; // How long to wait for a part of the film, and when to say so, in ms. How many frames to have before going on.
 const $ = id => document.getElementById(id);
 
 export function journey() {
@@ -16,7 +17,8 @@ export function journey() {
   const tiny = matchMedia('(min-height: 1px) and (max-height: 339px) and (max-width: 639px), (min-height: 1px) and (max-height: 319px) and (max-width: 699px), (min-height: 1px) and (max-height: 259px)');
   let width = innerWidth;
   // While the camera walks by itself, the page scrolls along. Not on a touch screen: phones scroll the page on their own
-  // and stutter when a script does it too. There the page catches up when the walk ends. The film stands still meanwhile.
+  // and stutter when a script does it too. There a swipe moves the camera and not the page, one room at a time, and the page
+  // is put in its place when the walk ends. The film stands still meanwhile.
   const touch = matchMedia('(hover: none)').matches;
   calm.addEventListener('change', () => location.reload());
   // Only if it stays that way, and not for an address bar sliding in and out.
@@ -36,7 +38,7 @@ export function journey() {
 
   // Places are measured in strides from the entrance, so that a long stretch gets more scroll than a short one.
   // stops[i] is where room i is. The film counts in rooms: 2.5 is halfway from room 2 to room 3.
-  const stops = STRIDE.reduce((list, s) => [...list, list.at(-1) + s], [0]), GOAL = stops[LAST], END = GOAL + REST;
+  const stops = STRIDE.reduce((list, s) => [...list, list.at(-1) + s], [0]), GOAL = stops[LAST], END = GOAL + (touch ? 0 : REST);
   const stretch = s => clamp(stops.findLastIndex(x => x <= s), 0, LAST - 1);
   const inRooms = s => { const i = stretch(s); return i + clamp((s - stops[i]) / STRIDE[i]); };
   const roomAt = id => rooms.findIndex(r => r.id === id);
@@ -47,16 +49,18 @@ export function journey() {
   const start = roomAt(location.hash.slice(1));
   rooms.forEach((r, i) => r.classList.toggle('later', i !== Math.max(start, 0)));
   root.classList.remove('soon');
-  const begin = () => rooms.forEach(r => { r.classList.remove('later'); r.querySelector('img').loading = 'eager'; });
+  const begin = i => { if (rooms[i]?.classList.contains('later')) { rooms[i].classList.remove('later'); rooms[i].querySelector('img').loading = 'eager'; } };
   for (const h of heads) h.tabIndex = -1; // So that choosing a room can take the keyboard there too.
 
   let seg = 1, origin = 0, raf = 0, before = 0;
   let target = 0, at = 0, speed = 0; // target is where the page is scrolled to. at is where the camera is: it always walks there.
   let drive = null, put = 0;        // drive moves the page by itself (a walk or the tour); put is where it last left the scroll.
   let rush = false, bound = 0;      // Whether there is far to go or something to wait for, and the room a drive is heading for.
-  let swiped = false;               // Whether the reader last moved the page with a finger.
+  let grip = null;                  // The finger that is moving the camera (see below).
+  let pinch = false, pinned = false; // Whether there are two of them, or were just now, and whether the camera stayed put for it.
+  let flung = false, hold = false;  // Whether a finger last moved the page itself, and whether that brought it back into the walk.
   let arrived = 0, joined = true;   // When a drive got there, and whether the camera is where the drive is.
-  let waited = false;               // For a part of the film, in the last frame.
+  let waited = false, stuck;        // For a part of the film, in the last frame, and since when.
   let away = false;                 // Below the walk, where nobody can see the camera.
   let facing = 1, lastY = 0, idle = 0, touched = 0, finger = false; // What the reader's own scrolling was doing.
   let turned = -1e4, pushed = -1e4; // When the window last changed size, and when a glide last moved the page during a walk.
@@ -78,7 +82,8 @@ export function journey() {
   // ---- moving
   const pageY = s => origin + s * seg;
   const read = () => clamp((scrollY - origin) / seg, 0, END);
-  const here = () => (drive ? target : read());
+  const zoomed = () => touch && (pinch || visualViewport?.scale > 1.01) && scrollY <= pageY(END) + 1; // The page shifts a little then. The camera does not.
+  const here = () => (drive || grip?.ours || hold || zoomed() ? target : read());
   // moved: the reader has put the page somewhere else already.
   const stop = moved => {
     clearTimeout(idle);
@@ -95,9 +100,10 @@ export function journey() {
 
   // Walk to a room, through everything on the way. The further it is, the faster the walk. It takes over whatever speed the
   // camera has, and gets to full speed and to a halt smoothly: no jolt at either end, and no dawdling over the last bit.
-  function walk(i) {
+  // haste: the reader has asked again.
+  function walk(i, haste = 1) {
     const from = at, way = Math.sign(stops[i] - from) || 1, far = Math.abs(stops[i] - from), now = clamp(speed * way, -1.7, 1.7);
-    let top = clamp(far / 3.2, BRISK, 1.7), up = OFF, down = HALT, level = (far - (now + top) / 2 * up - top / 2 * down) / top;
+    let top = clamp(far / 3.2 * haste, BRISK * haste, 1.7), up = OFF, down = HALT, level = (far - (now + top) / 2 * up - top / 2 * down) / top;
     if (level < 0) { // Too short to reach full speed.
       level = 0; top = (far - now * up / 2) / ((up + down) / 2);
       if (top < now) { up = 0; top = Math.max(now, 0.02); down = 2 * far / top; } // Nearly there: only slow down.
@@ -110,7 +116,7 @@ export function journey() {
       const p = (up && ease(now, top, up, a)) + top * b + ease(top, 0, down, c);
       return t >= up + level + down ? { p: stops[i], done: true } : { p: from + way * Math.min(p, far) };
     };
-    drive.again = () => walk(i);
+    drive.again = () => walk(i, haste);
     rush = Math.abs(i - inRooms(from)) > 1.2; bound = i; arrived = 0; joined = true;
     if (touch && scrollY > pageY(END)) scrollTo(0, pageY(END)); // The page stays put meanwhile, so all of the film must be in view.
     put = scrollY;
@@ -118,6 +124,7 @@ export function journey() {
   }
   function go(i) {
     stop();
+    hold = false;
     heads[i].focus({ preventScroll: true });
     if (away) scrollTo(0, pageY(stops[i])); // From further down the page there is nothing to walk past.
     else walk(i);
@@ -147,28 +154,96 @@ export function journey() {
     if (drive || finger || performance.now() - touched > 2500 || s <= 0 || s >= GOAL) { wake(); return; }
     const close = nearest(s), off = Math.abs(s - stops[close]), next = facing > 0 ? i + 1 : i;
     if (off <= 0.0005) return;
-    if (off < 0.03 && Math.abs(speed) < 0.1) { if (swiped) walk(close); else wake(); } // A key or a wheel may only be pausing.
+    if (off < 0.03 && Math.abs(speed) < 0.1) wake(); // A key or a wheel may only be pausing.
     else if (speed * facing > 0.2 && Math.abs(stops[next] - at) < 0.05 && rooms[next + facing]) walk(next + facing); // No room to halt there.
     else walk(next);
   }
   const hand = () => { touched = performance.now(); stop(); };
-  addEventListener('touchmove', hand, { passive: true });
-  addEventListener('wheel', () => { swiped = false; hand(); }, { passive: true });
-  addEventListener('touchstart', e => { film.finger = swiped = true; if (!e.target.closest?.('#stop')) { finger = true; hand(); } }, { passive: true });
-  for (const e of ['touchend', 'touchcancel']) addEventListener(e, ev => { film.finger = finger = ev.touches.length > 0; touched = performance.now(); later(); }, { passive: true });
-  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) { swiped = false; hand(); } });
-  const later = () => { clearTimeout(idle); idle = setTimeout(carryOn, touch ? 100 : 170); };
-  let glide = 0, seen = 0; // How fast the page is still gliding after a swipe, in strides a second.
+  addEventListener('wheel', hand, { passive: true });
+  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key) && !(e.key === ' ' && e.target.closest?.('a, button, input'))) hand(); });
+  const later = () => { clearTimeout(idle); idle = setTimeout(settled, touch ? 100 : 170); };
+  // The page has come to rest.
+  const settled = () => {
+    if (finger) return;
+    flung = pinch = false;
+    if (zoomed()) return;
+    const home = hold ? END : pinned && !drive && scrollY <= pageY(END) + 1 ? target : null;
+    hold = pinned = false;
+    if (home === null) carryOn(); else { scrollTo(0, pageY(home)); lastY = scrollY; wake(); }
+  };
+  addEventListener('touchstart', e => {
+    finger = film.finger = true;
+    pinch ||= e.touches.length > 1;
+    if (!touch) hand();
+    else if (scrollY > pageY(END) + 1) flung = true;
+    else if (!e.target.closest?.('#stop, #links')) grasp(e);
+  }, { passive: true });
+  addEventListener('touchmove', e => { if (!touch) hand(); else if (!grip) flung = true; }, { passive: true });
+  for (const type of ['touchend', 'touchcancel']) addEventListener(type, e => {
+    finger = film.finger = e.touches.length > 0;
+    if (finger) return;
+    touched = performance.now();
+    if (grip) release(e.timeStamp); else later();
+  }, { passive: true });
+
+  // On a touch screen a swipe never scrolls the page during the walk. It moves the camera, which cannot fall behind it, and
+  // letting go sends it on to the next room. However hard or often the swipes come, the walk is at most one room ahead of
+  // the one the camera is about to reach, so that nothing is ever left to run off with it afterwards.
+  function grasp(e) {
+    if (e.touches.length !== 1 || visualViewport?.scale > 1.01) { if (grip?.ours) release(e.timeStamp); grip = null; return; } // The page is being zoomed.
+    // Coming back from below, or as good as there: the page takes its place at the last room now, so that it can go on from it.
+    if (hold || (drive && bound === LAST && at > GOAL - 0.04)) { hold = false; at = target = END; speed = 0; stop(); scrollTo(0, pageY(END)); lastY = scrollY; }
+    const { clientX: x, clientY: y } = e.touches[0], walking = Boolean(drive) && $('stop').hidden;
+    grip = { x, y, last: y, time: e.timeStamp, pace: 0, ours: false, walking, bound, way: Math.sign(stops[bound] - at) };
+    if (drive && !walking) { stop(); grip.ended = true; } // The tour ends at a touch.
+  }
+  const drag = e => {
+    if (!grip) return;
+    const { clientX: x, clientY: y } = e.touches[0], up = grip.y - y;
+    if (!grip.ours) {
+      if (up === 0 && x === grip.x) return;
+      // Sideways, or on from the last room or out of the first: that is for the page.
+      if (Math.abs(x - grip.x) > Math.abs(up) || (up > 0 ? !drive && scrollY > pageY(END) - 2 : at <= 0.02) || !e.cancelable) { if (grip.ended) later(); flung = true; grip = null; return; }
+      const pace = speed;
+      stop(true);
+      speed = pace;
+      Object.assign(grip, { ours: true, from: at, y });
+      target = at;
+    }
+    e.preventDefault();
+    const gone = Math.max(1, e.timeStamp - grip.time);
+    grip.pace += ((grip.last - y) / seg / gone * 1000 - grip.pace) * Math.min(1, gone / 40);
+    grip.last = y; grip.time = e.timeStamp;
+    target = clamp(grip.from + (grip.y - y) / seg, 0, GOAL);
+    wake();
+  };
+  if (touch) for (const el of [screen, map, menu]) el.addEventListener('touchmove', drag, { passive: false });
+  function release(time) {
+    const { ours, from, walking, bound: heading, way, ended } = grip, pace = time - grip.time > 90 ? 0 : grip.pace; // Held still before letting go.
+    grip = null;
+    if (!ours) { if (ended) carryOn(); return; } // A tap.
+    if (Math.abs(target - from) < 0.04 && Math.abs(pace) < 0.3) { // Hardly a swipe.
+      const i = walking ? heading : nearest(at);
+      if (walking || Math.abs(at - stops[i]) > 0.002) walk(i); else { target = at; wake(); }
+      return;
+    }
+    const move = target - from, dir = Math.sign(Math.abs(pace) > 0.06 ? pace : move) || way || 1;
+    const next = dir > 0 ? stops.findIndex(s => s > at + 0.02) : stops.findLastIndex(s => s < at - 0.02);
+    if (next < 0) { walk(dir > 0 ? LAST : 0); return; }
+    // Already on the way: a swipe asks for the room after the next one, or for more speed if the walk goes further anyway.
+    if (walking && dir === way) walk(clamp(heading === next ? next + dir : heading, 0, LAST), 1.7);
+    else walk(next);
+  }
+
+  let seen = 0; // When the page last moved.
   addEventListener('scroll', () => {
-    const now = performance.now();
     if (scrollY !== lastY && !drive) {
       facing = Math.sign(scrollY - lastY);
-      glide += (Math.abs(scrollY - lastY) / seg / Math.max(now - seen, 8) * 1000 - glide) * 0.5;
-      // A glide that has slowed to a walk is taken over in its stride. Waiting for it to stop would show as a hitch.
-      if (touch && !finger && glide < BRISK) carryOn();
-      if (!drive) later();
+      // Coming back up from the sections below, a glide would run on through the walk. It ends at the last room.
+      if (touch && flung && lastY >= pageY(END) - 1 && scrollY < pageY(END) - 1) hold = true;
+      later();
     }
-    seen = now;
+    seen = performance.now();
     lastY = scrollY;
     keep(); wake();
   }, { passive: true });
@@ -238,13 +313,19 @@ export function journey() {
     flag(menu, 'solid', past);
     flag(menu, 'sign', p < (tall.matches ? 0.22 : 0.16));
 
-    const waiting = held();
+    const waiting = held() && performance.now() - stuck > SAY;
     write('load', !waiting, v => { load.hidden = v; });
     if (waiting) write('part', film.percent(p), v => { $('part').textContent = v; });
   }
-  // The camera waits, for a moment, for a part of the walk that has not arrived yet.
+  // The camera waits, for a moment, for a part of the walk that has not arrived yet, and then until there is enough of it to
+  // go on for a while. If it takes too long, the walk goes on without: one photograph gives way to the next.
   const ahead = () => inRooms(clamp(at + Math.sign((drive ? stops[bound] : target) - at) * 0.002, 0, GOAL));
-  const held = () => (drive ? at !== stops[bound] : Math.abs(target - at) > 0.01) && !film.canWalk(ahead());
+  const held = () => {
+    const moving = drive ? at !== stops[bound] : Math.abs(target - at) > 0.01, way = Math.sign((drive ? stops[bound] : target) - at);
+    if (!moving || film.canWalk(ahead(), stuck && way > 0 ? LEAD : 0)) { stuck = undefined; return false; }
+    if (!stuck) { stuck = performance.now(); setTimeout(wake, SAY + 20); setTimeout(wake, PATIENCE + 20); }
+    return performance.now() - stuck < PATIENCE;
+  };
   // At rest, the camera stands where the film has a whole frame.
   const settle = s => { const i = stretch(s); return s >= GOAL ? s : stops[i] + (film.settle(inRooms(s)) - i) * STRIDE[i]; };
 
@@ -269,18 +350,20 @@ export function journey() {
         if (done) arrived ||= time;
         // On a phone the page catches up once the picture has come to rest, and once a glide that outlasts the walk is over:
         // it would carry the page on past the stop.
-        if (done && joined && (!touch || time - Math.max(arrived, pushed) > 250)) { touched = 0; at = target; stop(); y = scrollY; }
+        if (done && joined && (!touch || (!finger && time - Math.max(arrived, pushed) > 120))) { touched = 0; at = target; stop(); y = scrollY; }
       }
-    } else {
+    } else if (hold) target = END;
+    else if (zoomed()) pinned = true;
+    else if (!grip?.ours) {
       target = clamp((y - origin) / seg, 0, END);
-      if (time - seen > 90 && !(finger && film.painter.moves)) target = settle(target);
+      if (time - seen > 90 && !finger) target = settle(target);
     }
 
     // The camera never cuts ahead: however far the page has jumped, it walks the whole way, faster the further it is behind.
     const gap = target - at, far = Math.abs(gap);
     // Unless nobody can see it: below the walk, or coming back up from there by a link.
     const below = y > origin + END * seg + screenH - 110;
-    if (below || (away && target < GOAL)) { at = target; joined = true; }
+    if (below || (away && target < GOAL && !grip)) { at = target; joined = true; }
     else if (!wait && dt) {
       if (drive && joined) at = target;
       else { // It follows as if on a soft spring, so that it never starts or stops with a jolt.

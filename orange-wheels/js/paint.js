@@ -1,7 +1,6 @@
 // Puts the picture on the canvas. Everything it is made of, frames of the film, frames of the sketch and the photograph of
 // a stop, is a picture taken from one place of the walk. The camera is nearly always somewhere in between. The graphics
 // chip moves every part of a picture to where it is seen from the camera, and lays the pictures over each other there.
-export const GRID = { wide: [16, 9], tall: [9, 16] }; // How finely the movement is known: so many places across and down.
 const MOST = 3.2e6;   // Pixels to draw at most. More cannot be seen, and costs a phone its breath.
 const CARDS = 3;      // Photographs the chip holds: the stop the camera is at and the ones on either side.
 
@@ -44,6 +43,7 @@ void main() {
 
 class Chip {
   moves = true;
+  photos = true; // Whether photographs reach it whole.
   quality = 1;
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true });
@@ -104,10 +104,25 @@ class Chip {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     } else if (slot.coming !== photograph) return false;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, top, gl.RGBA, gl.UNSIGNED_BYTE, piece);
+    if (!this.trusted && piece.data && !this.arrived(slot, piece, top)) { this.photos = false; this.forget(); return false; }
     if (top + piece.height < height) return false;
     gl.generateMipmap(gl.TEXTURE_2D);
     slot.holds = photograph; slot.coming = null;
     return true;
+  }
+  // Once: is what the chip has now what it was given? If not, the photographs are shown as images instead.
+  arrived({ texture }, { data, width, height }, top) {
+    const { gl } = this, frame = gl.createFramebuffer(), got = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    this.trusted = [0.1, 0.3, 0.5, 0.7, 0.9].every(part => {
+      const x = Math.floor(width * part), y = Math.floor(height * part), at = (y * width + x) * 4;
+      gl.readPixels(x, top + y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, got);
+      return [0, 1, 2].every(k => Math.abs(got[k] - data[at + k]) < 8);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(frame);
+    return this.trusted;
   }
   forget() { for (const s of this.cards) s.holds = s.coming = null; }
 
@@ -162,6 +177,7 @@ class Chip {
 // Without a graphics chip: one frame melts into the next, and the photograph is an image laid over the canvas (film.js).
 class Plain {
   moves = false;
+  photos = false;
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
@@ -202,6 +218,7 @@ export class Painter {
     this.way = new Plain(c);
   }
   get moves() { return this.way.moves; }
+  get photos() { return this.way.photos; }
   has(photograph) { return !this.lost && this.way.has(photograph); }
   keeps(picture) { return !this.lost && this.way.keeps(picture); }
   slice(...piece) { return !this.lost && this.way.slice(...piece); }

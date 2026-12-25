@@ -41,9 +41,11 @@ export function contents(bytes, got) {
 }
 
 export class Reel {
-  // parts: the stretches, each with the number its film starts at, how many frames it has, and its file as it comes in.
-  constructor(parts, redraw) {
+  // parts: the stretches, each with the number its film starts at, how many frames it has, and its files as they come in.
+  // kind: which of the files to decode, the film itself or its light version.
+  constructor(parts, kind, redraw) {
     this.parts = parts;
+    this.kind = kind;
     this.redraw = redraw;
     this.last = parts.at(-1).start + parts.at(-1).frames - 1;
     this.frames = new Map(); // Decoded: number in the film -> frame.
@@ -58,8 +60,8 @@ export class Reel {
   }
 
   part(n) { return this.parts.findLast(p => p.start <= n) ?? this.parts[0]; }
-  key(n) { const p = this.part(n), map = p.files.clip.map; return map ? p.start + map.key[n - p.start] : n; }
-  has(n) { const p = this.part(n), { map, got } = p.files.clip, j = n - p.start; return Boolean(map) && map.at[j] + map.sizes[j] <= got; }
+  key(n) { const p = this.part(n), { map } = p.files[this.kind]; return map ? p.start + map.key[n - p.start] : n; }
+  has(n) { const p = this.part(n), { map, got } = p.files[this.kind], j = n - p.start; return Boolean(map) && map.at[j] + map.sizes[j] <= got; }
   can(n) { return !this.off && this.has(Math.max(0, Math.min(this.last, Math.round(n)))); }
 
   // The camera is at x, going forward (1) or back (-1) at so many film frames a second. Decode what it is about to meet.
@@ -70,8 +72,8 @@ export class Reel {
     const within = j => Math.max(0, Math.min(this.last, j)), n = within(Math.floor(x));
     // Faster than this device can decode: leave out the end of every group of frames, and start with one that can still be
     // ready when the camera gets there, rather than chase it.
-    const group = this.part(n).files.clip.map?.group ?? 1, share = Math.max(1, Math.ceil(group * Math.min(1, 800 / this.cost / Math.max(pace, 1))));
-    const late = share < group, skip = late ? Math.round(pace * this.cost * 3 / 1000) : 0;
+    const group = this.part(n).files[this.kind].map?.group ?? 1, share = Math.max(1, Math.ceil(group * Math.min(1, 800 / this.cost / Math.max(pace, 1))));
+    const late = this.late = share < group, skip = late ? Math.round(pace * this.cost * 3 / 1000) : 0;
     this.busy = late ? 3 : BUSY;
     const first = within(way > 0 ? n + skip : n + 1 - skip), far = within(n + way * (skip + Math.min(way > 0 ? 16 : 8, 3 + Math.ceil(pace * LEAD))));
     const spare = SPARE + (late ? Math.min(14, Math.ceil(pace * 0.05)) : 0);
@@ -88,6 +90,15 @@ export class Reel {
     this.feed();
   }
 
+  // Not needed for now.
+  idle() {
+    if (!this.order.length && !this.frames.size) return;
+    this.order = [];
+    this.from = 0; this.to = -1;
+    for (const frame of this.frames.values()) frame.close();
+    this.frames.clear();
+  }
+
   feed() {
     if (this.off || performance.now() < this.rest) return;
     const coming = new Set(this.jobs.values());
@@ -101,7 +112,7 @@ export class Reel {
   }
 
   send(j) {
-    const part = this.part(j), { map, bytes } = part.files.clip, k = j - part.start;
+    const part = this.part(j), { map, bytes } = part.files[this.kind], k = j - part.start;
     if (!this.open(map)) return false;
     try {
       this.decoder.decode(new EncodedVideoChunk({ type: map.key[k] === k ? 'key' : 'delta', timestamp: ++this.job, data: bytes.subarray(map.at[k], map.at[k] + map.sizes[k]) }));
@@ -153,7 +164,7 @@ export class Reel {
     this.watch = setTimeout(() => this.check(), 160);
   }
 
-  // A pause and another try. After a few of those the sketch carries on alone.
+  // A pause and another try. After a few of those it gives up.
   broke() {
     this.stop();
     this.good = 0;
@@ -161,7 +172,7 @@ export class Reel {
     this.rest = performance.now() + 250 * this.breaks;
     setTimeout(this.redraw, 250 * this.breaks + 20);
   }
-  // From here on the sketch is all there is. Frames left behind would keep it from taking over.
+  // From here on, something else has to do. Frames left behind would keep it from taking over.
   quit() { this.off = true; this.close(); }
   // The page is back in sight. If the phone had only taken the decoder away for a while, it can have it back.
   again() { if (this.tired) { this.off = this.tired = false; this.breaks = 0; } }
