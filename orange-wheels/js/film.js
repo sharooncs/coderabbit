@@ -306,8 +306,7 @@ export class Film {
       if (this.half === half && this.since !== undefined && !this.finger) { // Otherwise the camera is off again: another time.
         const all = painter.slice(next, piece, half.top, wanted);
         half.top += height;
-        this.misses = 0;
-        if (all) this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity);
+        if (all) { this.misses = 0; this.held.set(next, performance.now() - 500 * getComputedStyle(this.photo).opacity); }
         if (all || half.top >= next.naturalHeight) this.half = null;
       }
       piece.close();
