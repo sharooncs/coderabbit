@@ -1,0 +1,123 @@
+package app.housemove3
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
+import java.io.File
+import java.text.DateFormat
+import java.time.LocalDate
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The rooms, the list to print or send, and the saved copy. */
+@Composable
+fun MoreScreen(store: Store, over: Over) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val move = store.move
+    var busy by remember { mutableStateOf(false) }
+    var sure by rememberSaveable { mutableStateOf(false) }
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val m = store.move
+            val ok = withContext(Dispatchers.IO) { runCatching { (context.contentResolver.openOutputStream(uri, "w") ?: error("closed")).use { Copies.write(store, m, it) } }.isSuccess }
+            busy = false
+            if (ok) store.quietly { it.copy(copied = System.currentTimeMillis(), copiedThings = m.things.size) }
+            store.say(if (ok) "Copy saved, with ${m.things.size} numbers and their photos" else "The copy was not saved. Try another place.")
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { Copies.read(store, it) } }.getOrNull() }
+            busy = false
+            if (found == null) store.say("That file is not a HouseMove 3 copy")
+            else { over.close(); store.change("Copy opened: ${found.things.size} numbers") { found.copy(started = true) } }
+        }
+    }
+
+    fun send(movers: Boolean) {
+        busy = true
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val heavy = ResourcesCompat.getFont(context, R.font.condensed_bold)!!
+                    val body = ResourcesCompat.getFont(context, R.font.plain_medium)!!
+                    File(context.cacheDir, if (movers) "out/HouseMove which room.pdf" else "out/HouseMove list.pdf").also { Paper(store, heavy, body).write(store.move, movers, it) }
+                }.getOrNull()
+            }
+            busy = false
+            if (file == null) return@launch store.say("The list could not be made. Free some space and try again.")
+            val intent = Intent(Intent.ACTION_SEND).setType("application/pdf")
+            attach(context, intent, file, file.name)
+            try { context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } catch (_: ActivityNotFoundException) { store.say("No app on this phone can take a PDF") }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp, 14.dp, 16.dp, 90.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Head("More", Modifier.weight(1f), 36.sp); Close { over.close() } }
+        if (busy) Say("One moment…", bold = true)
+        Line("Rooms of the new home", "Add, rename or remove. ${move.rooms.size} now.") { over.show("rooms") }
+        if (move.things.isNotEmpty()) {
+            Line("List for the movers", "Numbers and rooms only, to print or send. It does not say what is inside.") { if (!busy) send(true) }
+            Line("List with photos, for you", "Everything, with photos and words. Keep it for the insurance.") { if (!busy) send(false) }
+            Line("Save a copy", if (move.copied == 0L) "One file with everything, to keep in Drive or on a computer, in case this phone gets lost." else "Last saved ${DateFormat.getDateInstance(DateFormat.LONG).format(Date(move.copied))}, with ${move.copiedThings} numbers.") {
+                if (!busy) runCatching { save.launch("HouseMove copy ${LocalDate.now()}.zip") }.onFailure { store.say("This phone has nowhere to save files") }
+            }
+        }
+        Line("Open a saved copy", if (move.things.isEmpty()) "From another phone, or from before." else "It takes the place of the ${move.things.size} numbers on this phone.") {
+            if (busy) return@Line
+            if (move.things.isNotEmpty() && !sure) sure = true else { sure = false; runCatching { open.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) } }
+        }
+        if (sure) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Say("The list on this phone will be replaced. Save a copy of it first if you want to keep it.", bold = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LineButton("Replace it", Modifier.weight(1f)) { sure = false; runCatching { open.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) } }
+                LineButton("Keep this one", Modifier.weight(1f)) { sure = false }
+            }
+        }
+        Say("HouseMove ${BuildConfig.VERSION_NAME}. Your photos and lists stay on this phone unless you send them. This app cannot use the internet.", Modifier.padding(top = 10.dp), look.dim, 15.sp)
+    }
+}
+
+@Composable
+private fun Line(head: String, words: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(Round).border(1.5.dp, look.ink, Round).press(onClick = onClick).heightIn(min = 70.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Head(head, size = 25.sp); Say(words, color = look.dim, size = 16.sp) }
+    Icon(Icons.next, 22.dp)
+}
