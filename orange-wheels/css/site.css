@@ -169,6 +169,12 @@ main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' /
 .two p { max-width: 34em; }
 .two .fact { margin-top: 8px; font-weight: 800; }
 
+.prices { margin: 16px 0 14px; border-top: 2px solid var(--ink); }
+.prices div { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; border-bottom: 1px solid rgb(18 55 42 / .22); }
+.prices dd { margin: 0; font-weight: 800; white-space: nowrap; }
+.also { margin-top: 30px; }
+.also a { font-weight: 800; }
+
 /* ---- What's on */
 .on { padding: clamp(52px, 6vw, 84px) var(--gutter); background: var(--yellow); }
 .on .two { margin-top: 22px; }
