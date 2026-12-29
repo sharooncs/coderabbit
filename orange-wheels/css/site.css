@@ -354,3 +354,12 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
 /* The plain page in a small window or at high zoom: taller rooms. */
 @media (max-height: 420px) { html:not(.film-on) .room { min-height: 400px; } .room::after { background: linear-gradient(to top, rgb(12 9 6 / .88), rgb(12 9 6 / .66) 40%, rgb(12 9 6 / .4) 66%, transparent 88%); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
+
+/* ---- The way to the other pages */
+.list h4 a { text-decoration: none; } .list h4 a:hover { text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 3px; }
+.places .list h4 a { font-weight: 600; }
+.pass-line { margin-top: 30px; } .pass-line span { font-weight: 700; }
+.more-questions { padding-top: 14px; }
+.foot .link { min-height: 44px; }
+@media (max-width: 760px) { body:not(.inner-page) .top .book { display: none; } }
+@media (min-width: 1321px) { .links .menu-only { display: none !important; } }

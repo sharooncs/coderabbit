@@ -1,0 +1,30 @@
+# Everyone is welcome, and so are the crawlers of search engines and AI assistants.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /staff/
+Disallow: /passes/my/
+
+# Named as well, because some of them only look for their own name.
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Bingbot
+User-agent: Amazonbot
+User-agent: meta-externalagent
+User-agent: DuckAssistBot
+User-agent: MistralAI-User
+Allow: /
+Disallow: /api/
+Disallow: /staff/
+Disallow: /passes/my/
+
+Sitemap: https://orangewheels.com/sitemap.xml

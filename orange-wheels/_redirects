@@ -1,0 +1,16 @@
+# The addresses of the old website, so that links, search results and QR codes out there keep working.
+/parties-events /birthdays/ 301
+/parties-events/ /birthdays/ 301
+/birthday-parties /birthdays/ 301
+/birthday-parties/ /birthdays/ 301
+/promotions /whats-on/ 301
+/promotions/ /whats-on/ 301
+/privacy-policy /privacy/ 301
+/privacy-policy/ /privacy/ 301
+/pages/school-trip /schools/ 301
+/pages/school-trip/ /schools/ 301
+/school-trips /schools/ 301
+/faq /questions/ 301
+/faqs /questions/ 301
+/contact-us /contact/ 301
+/about-us /about/ 301

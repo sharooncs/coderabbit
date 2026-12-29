@@ -6,6 +6,8 @@ export function events() {
     const over = [...section.querySelectorAll('[data-until]')].filter(e => !(Date.parse(e.dataset.until) > Date.now()));
     for (const e of over) e.remove();
     if (section.querySelector('[data-until]')) return;
+    const nothing = section.querySelector('[data-empty]'); // On its own page it says so instead.
+    if (nothing) { nothing.hidden = false; return; }
     for (const a of document.querySelectorAll('a[href="#whats-on"]')) a.remove();
     section.hidden = true;
   };

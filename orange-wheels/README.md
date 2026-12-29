@@ -3,18 +3,61 @@
 A website for the Orange Wheels indoor play areas. It opens outside the shopfront. Scrolling walks you in past the front
 desk and on through the shop without a cut: O-Town with its windmill, soft play, the toddler corner, the café and the party
 room, and back out into the middle of the play hall, where everyone waves you in. Below the walk are the locations with
-live opening times, ways to visit, birthdays, membership and common questions.
+live opening times, ways to visit, birthdays, membership and common questions. Behind it are 27 more pages: one for each
+branch, a birthday planner, play passes, prices and so on.
 
 ## Run it
 
-There is no build step and nothing to install. Serve the folder and open it:
+Nothing to install. With Node 22.13 or newer, this serves the website and the booking server together, with pretend payments:
 
-    python3 -m http.server 8000 --directory orange-wheels
+    node orange-wheels-api/local.mjs
 
-Opening `index.html` straight from disk will not work, because browsers do not load script modules from `file://`. Any
-static host will do. The whole site is about 66 MB, nearly all of it film. A visitor loads one set, wide (about 28 MB)
+The website alone runs on any static host. Birthday requests then go by WhatsApp, and passes are not for sale. Opening
+`index.html` straight from disk will not work, because browsers do not load script modules from `file://`. The whole site is about 66 MB, nearly all of it film. A visitor loads one set, wide (about 28 MB)
 or tall for phones (about 24 MB), two files at a time, starting with the ones nearest to where they are. The walk can
 start after about the first 0.5 MB.
+
+## Change something
+
+Prices, branches, opening hours, events, packages and questions are all in one file, `../orange-wheels-build/data.mjs`.
+Change them there, then:
+
+    node orange-wheels-build/build.mjs    # writes the pages again
+    node orange-wheels-build/check.mjs    # looks for dead links, missing texts and what is still open
+
+The first one writes every page but the home page. In `index.html` it only fills the parts between `<!-- made: ... -->` and
+`<!-- /made -->`; the rest of that page is written by hand. Do not edit the other pages themselves: the next build
+overwrites them. `build.mjs --out=folder --demo` makes a preview that can be clicked through without a server.
+
+## Bookings
+
+- **Birthdays** (`birthdays/book/`): four short steps, then a request. Never a booking: the date is theirs once the branch
+  has confirmed it and received the deposit, and the page says so. Package prices are not shown. To show them, fill in
+  `price` under `PARTY.packages` in `data.mjs`.
+- **Play passes** (`passes/`, `passes/my/`, `staff/`): pay online, show the QR code, get the wristbands. Off until
+  `PASSES.on` is `true` in `data.mjs`.
+
+Both use `../orange-wheels-api`. Its README has the set-up.
+
+## Marketing and search
+
+- `js/config.js` takes the ids for Google Tag Manager, Google Analytics, Google Ads, Meta, TikTok and Snapchat. Without
+  one, nothing is loaded and nobody is asked. With one, visitors are asked first, and nothing loads if they say no.
+- These events are sent: `contact` (phone or WhatsApp), `find_location`, `party_start`, `party_step`, `generate_lead`,
+  `begin_checkout` and `purchase`.
+- Where a visitor came from (campaign, advert, website) goes along with every birthday request and pass.
+- Every page has its own title, description, share picture and structured data. `sitemap.xml`, `robots.txt` and `llms.txt`
+  are written by the build. AI assistants may read everything but the desk and people's passes.
+
+## Before going live
+
+1. The server: payment account, database, PINs, where requests are sent. See `../orange-wheels-api/README.md`.
+2. The terms and conditions are still on the old website. Their text has to move here, or the link breaks.
+3. A lawyer reads `privacy/` and the pass rules.
+4. Add the old addresses that Google knows to `MOVED` in `data.mjs`. The ones we know are there.
+5. In Cloudflare, allow search engines and AI assistants (Security, Bots). The old website turned them away.
+6. Afterwards: send `sitemap.xml` to Google Search Console and Bing Webmaster Tools, and put the new page of each branch
+   on its Google Business Profile.
 
 ## How the walk works
 
@@ -55,8 +98,9 @@ on down the page as usual.
 
 | File | What it holds |
 | --- | --- |
-| `index.html` | Every word on the page, the opening hours (`data-hours`), prices and links |
-| `css/site.css` | All styling. The plain page comes first, then the film (`.film-on`) |
+| `index.html` | The home page with the walk. Locations, events and the head are filled in by the build |
+| `css/site.css` | The styling. The plain page comes first, then the film (`.film-on`) |
+| `css/pages.css` | What the other pages have on top of that |
 | `js/journey.js` | Turns scroll into a place in the walk; the words, the quick-select bar, the tour |
 | `js/icons.js` | The signs on the quick-select bar |
 | `js/film.js` | Decides what to load and draws the right frame |
@@ -69,6 +113,12 @@ on down the page as usual.
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |
 | `js/events.js` | Takes each item under "What's on" off the page when it ends (`data-until`) |
+| `js/rules.js`, `js/data.js` | What makes a request or a pass valid. The server uses the same file. `data.js` is written by the build |
+| `js/party.js`, `js/passes.js`, `js/my.js`, `js/desk.js` | The birthday planner, the pass shop, a pass with its QR code, the desk |
+| `js/form.js`, `js/api.js`, `js/demo.js` | What the forms share, the way to the server, and a pretend server for previews |
+| `js/marketing.js`, `js/config.js` | Consent, events, where a visitor came from |
+| `js/lib` | Two QR code libraries: one writes, one reads where the browser cannot |
+| `_headers`, `_redirects` | Security rules and the old addresses, for Cloudflare or Netlify. Written by the build |
 | `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |
 | `media/wide`, `media/tall` | The photographs and the film in its three versions, landscape and portrait |
 

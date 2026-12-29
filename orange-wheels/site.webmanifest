@@ -1,0 +1,2 @@
+{ "name": "Orange Wheels", "short_name": "Orange Wheels", "description": "Indoor play for children in the UAE", "start_url": "./", "scope": "./", "display": "browser", "background_color": "#f5ecda", "theme_color": "#d5381b",
+  "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }] }
