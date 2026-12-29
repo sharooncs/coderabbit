@@ -2,7 +2,7 @@
 import { mostlyLatin } from './ruleset.js';
 
 export const $ = id => document.getElementById(id);
-export const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); e.append(...kids.flat(2).filter(k => k !== null && k !== undefined && k !== false)); return e; };
+export const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false)); return e; };
 
 // The number in a field, or NaN when it is not a whole one. It is never changed behind anyone's back.
 export const num = id => { const t = mostlyLatin((typeof id === 'string' ? $(id) : id).value).trim(); return t === '' ? 0 : /^\d+$/.test(t) ? Number(t) : NaN; };
@@ -36,7 +36,7 @@ export function tell(form, errors, within, go = true) {
   return !first;
 }
 // Fills a box again. What is false or missing is left out.
-export const fill = (box, ...kids) => box.replaceChildren(...kids.flat().filter(k => k !== null && k !== undefined && k !== false && k !== 0));
+export const fill = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false && k !== 0));
 export const failed = words => { const p = $('failed'); p.replaceChildren(words ?? ''); p.hidden = !words; if (words) p.scrollIntoView({ block: 'nearest' }); };
 export const chips = (name, list, picked) => list.map(o => el('label', {}, el('input', { type: 'radio', name, value: o.id, checked: o.id === picked }), el('span', {}, o.name, o.hours ? el('small', {}, o.hours) : null)));
 
