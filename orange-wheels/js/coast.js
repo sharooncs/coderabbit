@@ -1,22 +1,28 @@
-// The map of the branches: a model of the coast with a wheel for every branch, which turns while the branch is open. The camera
-// flies between three pictures: the whole coast, Abu Dhabi, and Dubai with Sharjah. All of them were made over the same outline,
-// so a place on the globe has a place in each picture. That sum is camera(), below.
+// The map of the branches: a model of the country with a wheel for every branch, which turns while the branch is open. The camera
+// flies between four pictures: the whole country, the coast, Abu Dhabi, and Dubai with Sharjah. All of them were made over the same
+// outline, so a place on the globe has a place in each picture. That sum is camera(), below.
 import { t, many } from './say.js';
 import { status, hoursOn, today, sayOpen } from './hours.js';
 import { el, myBranch } from './form.js';
 import { lead, others } from './maps.js';
 
-const ROOT = import.meta.url.replace(/js\/[^/]*$/, ''), PITCH = 54 * Math.PI / 180, F = 1 / Math.tan(13 * Math.PI / 180);
-// at: what the camera looks at. wide: how many kilometres are in the picture there. Not to be changed without making new pictures.
+const ROOT = import.meta.url.replace(/js\/[^/]*$/, ''), F = 1 / Math.tan(13 * Math.PI / 180);
+// at: what the camera looks at. wide: how many kilometres are in the picture there. pitch: how steeply it looks down, in degrees. Not to be changed without making new pictures.
 const VIEWS = {
-  wide: { ratio: 16 / 9, all: { at: [24.830, 55.02], wide: 215 }, 'abu-dhabi': { at: [24.452, 54.520], wide: 47 }, dubai: { at: [25.165, 55.320], wide: 62 } },
-  tall: { ratio: 4 / 5, all: { at: [24.850, 54.93], wide: 150 }, 'abu-dhabi': { at: [24.470, 54.475], wide: 38 }, dubai: { at: [25.175, 55.285], wide: 46 } },
+  wide: { ratio: 16 / 9, all: { at: [24.16, 54.62], wide: 740, pitch: 60 }, coast: { at: [24.830, 55.02], wide: 215 }, 'abu-dhabi': { at: [24.452, 54.520], wide: 47 }, dubai: { at: [25.165, 55.320], wide: 62 } },
+  tall: { ratio: 4 / 5, all: { at: [24.28, 53.98], wide: 555, pitch: 60 }, coast: { at: [24.850, 54.93], wide: 150 }, 'abu-dhabi': { at: [24.470, 54.475], wide: 38 }, dubai: { at: [25.175, 55.285], wide: 46 } },
 };
 const NEAR = { 'abu-dhabi': 'abu-dhabi', dubai: 'dubai', sharjah: 'dubai', ajman: 'dubai' }; // Which picture shows a city best.
+const LAYERS = ['all', 'coast', 'abu-dhabi', 'dubai'];
+// From far away Dubai and Sharjah are almost one place. So the big wheels stand on sticks: how far off, in pixels.
+const STICKS = { wide: { 'abu-dhabi': [-34, -30], dubai: [-46, -34], sharjah: [-2, -66] }, tall: { 'abu-dhabi': [-30, -20], dubai: [-46, -42], sharjah: [2, -80] } };
+// Names of areas, so that people see where a branch is. They step aside for the branches.
+const AREAS = { dubai: [['Jumeirah', 25.187, 55.227], ['Downtown', 25.187, 55.270], ['Deira', 25.272, 55.332], ['Al Barsha', 25.106, 55.205], ['Dubailand', 25.043, 55.318], ['Mirdif', 25.222, 55.421], ['Al Quoz', 25.145, 55.240], ['Arabian Ranches', 25.047, 55.262], ['Al Majaz', 25.330, 55.390], ['Muwaileh', 25.283, 55.468], ['Dubai Marina', 25.086, 55.146], ['Al Qusais', 25.286, 55.382], ['Al Warqa', 25.172, 55.414], ['Jumeirah Village Circle', 25.044, 55.206]],
+  'abu-dhabi': [['Saadiyat Island', 24.548, 54.436], ['Yas Island', 24.493, 54.602], ['Al Reem Island', 24.503, 54.418], ['Khalifa City', 24.412, 54.582], ['Corniche', 24.492, 54.350], ['Al Bateen', 24.447, 54.346], ['Mussafah', 24.360, 54.510], ['Masdar City', 24.428, 54.630], ['Al Khalidiyah', 24.461, 54.338], ['Al Raha Beach', 24.436, 54.562]] };
 const km = ([lat, lon]) => [(lon - 54.9) * 100.9, (lat - 24.9) * 110.8];
 const apart = (a, b) => { const [x, y] = km(a), [u, v] = km(b); return Math.hypot((x - u) * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180) / Math.cos(24.9 * Math.PI / 180), y - v); };
 function camera(shape, view) { // From a place to where it is in the picture: 0 to 1 from the left, and from the top.
-  const V = VIEWS[shape], c = km(V[view].at), D = V[view].wide / 2 / V.ratio * F;
+  const V = VIEWS[shape], c = km(V[view].at), D = V[view].wide / 2 / V.ratio * F, PITCH = (V[view].pitch ?? 54) * Math.PI / 180;
   return spot => { const [x, y] = km(spot), deep = D + (y - c[1]) * Math.cos(PITCH); return [0.5 + (x - c[0]) / deep * F / V.ratio / 2, 0.5 - (y - c[1]) * Math.sin(PITCH) / deep * F / 2]; };
 }
 const mix = (a, b, u) => a + (b - a) * u, soft = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, hold = (x, a, b) => (a > b ? 0.5 : Math.min(b, Math.max(a, x)));
@@ -28,7 +34,7 @@ const wheel = () => { const s = document.createElementNS('http://www.w3.org/2000
 export function coast(root, rows, choose) {
   const all = rows.filter(r => r.b.spot?.length === 2 && !r.b.closed); if (!root || !all.length) return null;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), stage = root.querySelector('.stage'), land = el('div', { className: 'land' }), marks = el('div', { className: 'marks' });
-  stage.setAttribute('role', 'group'); stage.setAttribute('aria-label', t('Map of the branches')); const out = el('button', { type: 'button', className: 'out', hidden: true, textContent: 'Whole coast' }); out.addEventListener('click', () => { pick(null); choose('all'); fly('all'); goTo(towns[0].hub); }); stage.append(land, marks, out);
+  stage.setAttribute('role', 'group'); stage.setAttribute('aria-label', t('Map of the branches')); const out = el('button', { type: 'button', className: 'out', hidden: true, textContent: 'Whole country' }); out.addEventListener('click', () => { pick(null); choose('all'); fly('all'); goTo(towns[0].hub); }); stage.append(land, marks, out);
   let shape = '', pics = {}, W = 0, H = 0, w = 0, h = 0, at = null, flight = 0, want = 'all', chosen = null, seen = false, goal = null;
 
   // ---- the cards
@@ -43,18 +49,20 @@ export function coast(root, rows, choose) {
     r.pin = el('button', { type: 'button', className: 'spot' }, wheel(), el('span', { className: 'tag', textContent: r.b.name })); r.pin.addEventListener('click', () => pick(r, true)); marks.append(r.pin); cards.append(r.card);
   }
   const towns = [...new Set(all.map(r => r.city))].map(city => { // From far away, one big wheel stands for a whole city.
-    const of = all.filter(r => r.city === city), hub = el('button', { type: 'button', className: 'hub' }, wheel(), el('b', { textContent: String(of.length) }), el('span', { className: 'tag', textContent: of[0].b.city })); hub.addEventListener('click', () => { choose(city); fly(city); goTo((of.find(r => r.open) ?? of[0]).pin); if (of.length === 1) pick(of[0]); });
-    marks.append(hub); return { city, of, hub, spot: [0, 1].map(i => of.reduce((n, r) => n + r.b.spot[i], 0) / of.length) };
+    const of = all.filter(r => r.city === city), stick = el('i', { className: 'stick' }), hub = el('button', { type: 'button', className: 'hub' }, stick, wheel(), el('b', { textContent: String(of.length) }), el('span', { className: 'tag', textContent: of[0].b.city })); hub.addEventListener('click', () => { choose(city); fly(city); goTo((of.find(r => r.open) ?? of[0]).pin); if (of.length === 1) pick(of[0]); });
+    marks.append(hub); return { city, of, hub, stick, spot: [0, 1].map(i => of.reduce((n, r) => n + r.b.spot[i], 0) / of.length) };
   });
+
+  const names = Object.entries(AREAS).flatMap(([v, l]) => l.map(([name, ...spot]) => { const mark = el('span', { className: 'area', textContent: name }); mark.setAttribute('aria-hidden', 'true'); marks.prepend(mark); return { mark, v, spot }; }));
 
   // ---- the pictures
   function measure() {
     const box = stage.getBoundingClientRect(); if (!box.width) return false; const was = shape; W = box.width; H = box.height; shape = W / H < 1.1 ? 'tall' : 'wide';
     const ratio = VIEWS[shape].ratio; w = Math.max(W, H * ratio); h = w / ratio;
-    if (was !== shape) { land.replaceChildren(); pics = {}; for (const v of ['all', 'abu-dhabi', 'dubai']) { const img = el('img', { alt: '', decoding: 'async', draggable: false }); pics[v] = { img, to: camera(shape, v), zoom: VIEWS[shape].all.wide / VIEWS[shape][v].wide, ready: false }; img.addEventListener('load', () => { pics[v]?.img === img && (pics[v].ready = true); draw(); }); land.append(img); } for (const v of ['abu-dhabi', 'dubai']) pics[v].mid = pics.all.to(VIEWS[shape][v].at); if (seen) load(); }
+    if (was !== shape) { land.replaceChildren(); pics = {}; for (const v of LAYERS) { const img = el('img', { alt: '', decoding: 'async', draggable: false }); pics[v] = { img, to: camera(shape, v), zoom: VIEWS[shape].all.wide / VIEWS[shape][v].wide, ready: false }; img.addEventListener('load', () => { pics[v]?.img === img && (pics[v].ready = true); draw(); }); land.append(img); } for (const v of LAYERS.slice(1)) pics[v].mid = pics.all.to(VIEWS[shape][v].at); for (const c of towns) { const [x, y] = c.off = STICKS[shape][c.city] ?? [0, -14], long = Math.hypot(x, y); c.stick.style.height = long + 6 + 'px'; c.stick.style.rotate = Math.asin(x / long) + 'rad'; } if (seen) load(); }
     for (const v in pics) Object.assign(pics[v].img.style, { width: w + 'px', height: h + 'px' }); sides(); return true;
   }
-  const load = () => { const get = v => { if (!pics[v].img.src) pics[v].img.src = `${ROOT}media/coast/${shape}-${v}.webp`; }; get('all'); const more = () => { get('abu-dhabi'); get('dubai'); }; if (pics.all.ready || want !== 'all') more(); else { pics.all.img.addEventListener('load', more, { once: true }); pics.all.img.addEventListener('error', more, { once: true }); } };
+  const load = () => { const get = v => { if (!pics[v].img.src) pics[v].img.src = `${ROOT}media/coast/${shape}-${v}.webp`; }; get('all'); const more = () => LAYERS.slice(1).forEach(get); if (pics.all.ready || want !== 'all') more(); else { pics.all.img.addEventListener('load', more, { once: true }); pics.all.img.addEventListener('error', more, { once: true }); } };
   // Where the camera has to be: x and y in the picture of the whole coast, and how close.
   function aim(city, r) {
     const v = NEAR[city]; if (!v || !pics[v].mid) return { x: 0.5, y: 0.5, zoom: 1 };
@@ -66,27 +74,31 @@ export function coast(root, rows, choose) {
   function draw() {
     if (!at || !W) return; const show = {};
     for (const v in pics) {
-      const p = pics[v], near = v === 'all' ? 1 : p.ready ? soft(p.zoom * 0.36, p.zoom * 0.78, at.zoom) * soft(0.42, 0.2, Math.hypot(p.mid[0] - at.x, p.mid[1] - at.y) * Math.sqrt(at.zoom)) : 0, size = at.zoom / p.zoom, c = onAll(v === 'all' ? [0.5, 0.5] : p.mid);
+      const p = pics[v], near = v === 'all' ? 1 : p.ready ? soft(p.zoom * 0.36, p.zoom * 0.78, at.zoom) * soft(0.62, 0.42, Math.max(Math.abs(p.mid[0] - at.x), Math.abs(p.mid[1] - at.y)) * p.zoom) : 0, size = at.zoom / p.zoom, c = onAll(v === 'all' ? [0.5, 0.5] : p.mid);
       show[v] = near; p.img.style.opacity = near; p.img.style.visibility = near ? 'visible' : 'hidden'; p.img.style.transform = `translate(${c[0] - w * size / 2}px, ${c[1] - h * size / 2}px) scale(${size})`;
     }
-    const close = soft(1.5, 2.9, at.zoom), far = 1 - soft(1.15, 1.9, at.zoom);
-    for (const r of all) {
-      const v = NEAR[r.city], a = onAll(pics.all.to(r.b.spot)); let [x, y] = a;
-      if (v && show[v]) { const p = pics[v], c = onAll(p.mid), size = at.zoom / p.zoom, q = p.to(r.b.spot); x = mix(x, c[0] + (q[0] - 0.5) * w * size, show[v]); y = mix(y, c[1] + (q[1] - 0.5) * h * size, show[v]); }
-      place(r.pin, x, y, close, 0.4 + 0.6 * close);
-    }
-    for (const c of towns) place(c.hub, ...onAll(pics.all.to(c.spot)), far, 0.6 + 0.4 * far);
+    const low = Math.min(pics['abu-dhabi'].zoom, pics.dubai.zoom), close = soft(low * 0.42, low * 0.85, at.zoom), far = 1 - soft(1.25, 2.4, at.zoom);
+    const where = (spot, v) => { let [x, y] = onAll(pics.all.to(spot)); for (const k of ['coast', v]) if (show[k]) { const p = pics[k], c = onAll(p.mid), size = at.zoom / p.zoom, q = p.to(spot); x = mix(x, c[0] + (q[0] - 0.5) * w * size, show[k]); y = mix(y, c[1] + (q[1] - 0.5) * h * size, show[k]); } return [x, y]; }; // Between two pictures, a bit of both.
+    for (const r of all) place(r.pin, ...where(r.b.spot, NEAR[r.city]), close, 0.4 + 0.6 * close);
+    for (const a of names) place(a.mark, ...where(a.spot, a.v), show[a.v] * close, 1);
+    for (const c of towns) { const [x, y] = onAll(pics.all.to(c.spot)); place(c.hub, x + c.off[0], y + c.off[1], far, 0.6 + 0.4 * far); }
   }
   function place(mark, x, y, on, size) { mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(3)})`; mark.style.opacity = on; const off = on < 0.5 || x < 0 || x > W || y < 0 || y > H + 40; if (mark.inert !== off) mark.inert = off; if (mark === goal && !off) goTo(mark); }
   function goTo(mark) { goal = mark.inert ? mark : null; if (!goal) mark.focus({ preventScroll: true }); } // Whoever uses the keyboard lands on the wheel as soon as it is there.
   // The names stand where there is room: beside the wheel, above it or below it.
   function sides() {
     if (!W) return; const was = at, done = (list, target) => {
-      at = target; const spots = list.map(([mark, spot, v]) => { let q = onAll(pics.all.to(spot)); if (v) { const p = pics[v], c = onAll(p.mid), s = at.zoom / p.zoom, k = p.to(spot); q = [c[0] + (k[0] - 0.5) * w * s, c[1] + (k[1] - 0.5) * h * s]; } const tag = mark.querySelector('.tag'); return { mark, x: q[0], y: q[1], a: tag.offsetWidth, b: tag.offsetHeight, r: mark.classList.contains('hub') ? 40 : 26 }; }), taken = spots.map(s => [s.x - s.r, s.y - s.r * 2, s.x + s.r, s.y + 4]);
+      at = target; const spots = list.map(([mark, spot, v, off]) => { let q = onAll(pics.all.to(spot)); if (off) q = [q[0] + off[0], q[1] + off[1]]; if (v) { const p = pics[v], c = onAll(p.mid), s = at.zoom / p.zoom, k = p.to(spot); q = [c[0] + (k[0] - 0.5) * w * s, c[1] + (k[1] - 0.5) * h * s]; } const tag = mark.querySelector('.tag'); return { mark, x: q[0], y: q[1], a: tag.offsetWidth, b: tag.offsetHeight, r: mark.offsetWidth / 2 + 3 }; }), taken = spots.map(s => [s.x - s.r, s.y - s.r * 2, s.x + s.r, s.y + 4]);
       for (const s of [...spots].sort((p, q) => p.x - q.x)) { const m = s.y - s.r, boxes = { left: [s.x - s.r - 6 - s.a, m - s.b / 2, s.x - s.r - 6, m + s.b / 2], right: [s.x + s.r + 6, m - s.b / 2, s.x + s.r + 6 + s.a, m + s.b / 2], above: [s.x - s.a / 2, s.y - s.r * 2 - 4 - s.b, s.x + s.a / 2, s.y - s.r * 2 - 4], below: [s.x - s.a / 2, s.y + 8, s.x + s.a / 2, s.y + 8 + s.b] };
         const cost = k => { const q = boxes[k]; return taken.reduce((n, o) => n + (Math.max(0, Math.min(q[2], o[2]) - Math.max(q[0], o[0])) * Math.max(0, Math.min(q[3], o[3]) - Math.max(q[1], o[1])) > 0 ? 10 : 0), 0) + (q[0] < 6 || q[2] > W - 6 || q[1] < 4 || q[3] > H - 4 ? 25 : 0); }, [dear, best] = ['left', 'right', 'below', 'above'].map((k, i) => [cost(k) + i * 0.1, k]).sort((p, q) => p[0] - q[0])[0]; s.mark.dataset.side = best; s.mark.classList.toggle('crowded', dear > 9); if (dear <= 9) taken.push(boxes[best]); }
+      return taken;
     };
-    done(towns.map(c => [c.hub, c.spot]), aim('all')); for (const c of towns) if (NEAR[c.city]) done(all.filter(r => NEAR[r.city] === NEAR[c.city]).map(r => [r.pin, r.b.spot, NEAR[r.city]]), aim(NEAR[c.city])); at = was;
+    done(towns.map(c => [c.hub, c.spot, null, c.off]), aim('all'));
+    for (const v of new Set(towns.map(c => NEAR[c.city]).filter(Boolean))) {
+      const taken = done(all.filter(r => NEAR[r.city] === v).map(r => [r.pin, r.b.spot, v]), aim(v)), p = pics[v], c = onAll(p.mid), s = at.zoom / p.zoom; if (shape === 'wide') taken.push([W - 400, H - 330, W, H]); taken.push([0, 0, 190, 74]);
+      for (const a of names.filter(n => n.v === v)) { const q = p.to(a.spot), x = c[0] + (q[0] - 0.5) * w * s, y = c[1] + (q[1] - 0.5) * h * s, m = [x - a.mark.offsetWidth / 2 - 4, y - a.mark.offsetHeight / 2 - 2, x + a.mark.offsetWidth / 2 + 4, y + a.mark.offsetHeight / 2 + 2], free = m[0] > 4 && m[2] < W - 4 && m[1] > 4 && m[3] < H - 4 && !taken.some(o => o[0] < m[2] && o[2] > m[0] && o[1] < m[3] && o[3] > m[1]); a.mark.classList.toggle('crowded', !free); if (free) taken.push(m); }
+    }
+    at = was;
   }
 
   // ---- flying

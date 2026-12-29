@@ -189,7 +189,7 @@ either side.
 
 ## The map of the branches
 
-`js/coast.js` flies over a model of the coast: `media/coast/` holds the whole coast, Abu Dhabi, and Dubai with Sharjah, each in a wide and a tall picture. Every branch has a place (`spot: [latitude, longitude]`), which the control room asks for under the branch. The script works out where that is in each picture, so the pictures and the numbers in `VIEWS` belong together: change one and the wheels stand in the wrong place. A wheel turns while its branch is open. A branch without a place is in the list only.
+`js/coast.js` flies over a model of the country: `media/coast/` holds the whole country (`all`), the coast, Abu Dhabi, and Dubai with Sharjah, each in a wide and a tall picture. From far away one wheel on a stick stands for each city. The names of areas are in `AREAS`, with their Arabic in `js/ar.js`, and step aside where a branch needs the room. The outline of the country comes from Natural Earth, which is in the public domain. Every branch has a place (`spot: [latitude, longitude]`), which the control room asks for under the branch. The script works out where that is in each picture, so the pictures and the numbers in `VIEWS` belong together: change one and the wheels stand in the wrong place. A wheel turns while its branch is open. A branch without a place is in the list only.
 
 `js/maps.js` makes the directions. On an iPhone they open Apple Maps, on other phones Google Maps, with the other apps next to them, and on a computer Google Maps in the browser. They look for the name of the branch, or for `find` where the name is not enough. A Google Maps link that the office fills in comes first.
 

@@ -8,7 +8,7 @@ let talk = load() ?? newTalk(), waiting = false;
 
 const make = (tag, set = {}, ...inside) => { const el = Object.assign(document.createElement(tag), set); el.append(...inside); return el; };
 const css = make('link', { rel: 'stylesheet', href: new URL('widget.css', here) });
-const tab = make('button', { type: 'button', className: 'fb-tab', textContent: T.tab }), log = make('div', { className: 'fb-log' }), note = make('p', { className: 'fb-note' });
+const tab = make('button', { type: 'button', className: 'fb-tab' }, make('span', { textContent: T.tab })), log = make('div', { className: 'fb-log' }), note = make('p', { className: 'fb-note' });
 const field = make('textarea', { id: 'fb-text', rows: 1, maxLength: MOST, enterKeyHint: 'send', placeholder: T.field }), send = make('button', { type: 'submit', className: 'fb-send', textContent: T.send });
 const form = make('form', { noValidate: true }, make('label', { htmlFor: 'fb-text', className: 'fb-hide', textContent: T.field }), field, send);
 const close = make('button', { type: 'button', className: 'fb-x', textContent: '×' }), fresh = make('button', { type: 'button', className: 'fb-new', textContent: T.fresh });

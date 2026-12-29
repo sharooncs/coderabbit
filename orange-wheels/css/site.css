@@ -185,7 +185,10 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 @keyframes clouds { from { transform: translate(-22%, 4%); } to { transform: translate(22%, -4%); } }
 .marks { position: absolute; z-index: 2; inset: 0; direction: ltr; }
 .spot, .hub { --size: 46px; position: absolute; left: 0; top: 0; width: var(--size); height: calc(var(--size) + 10px); margin: calc(var(--size) * -1 - 10px) 0 0 calc(var(--size) / -2); padding: 0; border: 0; background: none; color: var(--ink); font: 800 15px/1.2 Nunito, sans-serif; transform-origin: 50% 100%; cursor: pointer; }
-.hub { --size: 78px; font-size: 18px; }
+.hub { --size: 78px; font-size: 18px; } .hub::before, .hub::after { display: none; }
+.stick { position: absolute; z-index: -1; left: 50%; top: calc(var(--size) + 4px); width: 6px; margin-left: -3px; border-radius: 3px; background: linear-gradient(90deg, #a8672f, #7a451c); transform-origin: 50% 0; } .stick::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 13px; height: 13px; margin-left: -6.5px; box-sizing: border-box; border: 2px solid var(--paper); border-radius: 50%; background: var(--orange); box-shadow: 0 2px 5px rgb(40 20 5 / .5); }
+.area { position: absolute; left: 0; top: 0; color: #3b2409; font: 800 14.5px/1.2 Nunito, sans-serif; letter-spacing: .01em; -webkit-text-stroke: 4px rgb(255 246 226 / .92); paint-order: stroke fill; white-space: nowrap; translate: -50% -50%; pointer-events: none; text-shadow: 0 1px 5px rgb(70 40 10 / .35); }
+@supports not (paint-order: stroke) { .area { -webkit-text-stroke: 0; text-shadow: 0 0 2px #fff4dc, 0 0 3px #fff4dc, 0 0 5px #fff4dc, 0 0 8px #fff4dc; } } .area.crowded { visibility: hidden; }
 .spot svg, .hub svg { position: relative; display: block; width: var(--size); height: var(--size); filter: drop-shadow(0 5px 5px rgb(40 20 5 / .45)); transition: scale .25s; transform-origin: 50% 100%; }
 .rim { fill: #7d7260; } .face { fill: var(--paper); } .spokes { fill: #b9ae98; transform-origin: 32px 32px; }
 .open > svg .rim { fill: var(--orange); } .open > svg .spokes { fill: var(--yellow); animation: roll 9s linear infinite; } .hub.open > svg .spokes { animation-duration: 16s; }
@@ -208,7 +211,7 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 .fold { max-width: 100%; margin-top: 20px; white-space: normal; text-align: center; }
 @media (max-width: 700px) {
   .coast { margin: 20px calc(var(--gutter) * -1) 0; } .stage { height: auto; aspect-ratio: 4 / 4.7; max-height: 74vh; width: 100%; border-radius: 0; }
-  .spot { --size: 36px; font-size: 13px; } .hub { --size: 62px; font-size: 16px; } .hub b { font-size: 22px; } .hub b::before { width: 32px; height: 32px; } .tag { padding: 4px 9px; } .out { left: 12px; top: 12px; min-height: 44px; }
+  .spot { --size: 36px; font-size: 13px; } .hub { --size: 54px; font-size: 15px; } .hub b { font-size: 20px; } .hub b::before { width: 28px; height: 28px; } .area { font-size: 12.5px; -webkit-text-stroke-width: 3px; } .tag { padding: 4px 9px; } .out { left: 12px; top: 12px; min-height: 44px; }
   .spot .tag { transition: opacity .25s; } .picked .spot:not(.chosen) .tag { opacity: 0; }
   .side-card { position: static; flex-direction: column; gap: 0; width: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; } .intro, .picked .intro { justify-content: space-between; padding: 14px var(--gutter); border: 0; } .intro .hint, .picked .intro .hint { display: block; flex: 1; }
   .cards { position: relative; display: flex; gap: 12px; overflow-x: auto; padding: 2px var(--gutter) 14px; scroll-snap-type: x mandatory; scrollbar-width: none; } .cards::-webkit-scrollbar { display: none; }
