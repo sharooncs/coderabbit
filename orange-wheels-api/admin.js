@@ -2,7 +2,7 @@
 // their Microsoft account. Who may do what is decided in Microsoft 365: "Website" changes the website, "Bookings" sees the
 // requests and the passes, with the names and numbers of parents.
 import { checkContent } from '../orange-wheels/admin/make/check.js';
-import { changes, say, seen, worthSaying } from '../orange-wheels/admin/make/changes.js';
+import { changes, say, seen, worthSaying, stale } from '../orange-wheels/admin/make/changes.js';
 import { CONTENT } from '../orange-wheels/admin/make/content.js';
 import { today, addDays, real } from '../orange-wheels/js/hours.js';
 import { line, plainly, mostlyLatin } from '../orange-wheels/js/ruleset.js';
@@ -60,9 +60,9 @@ async function publish(env, who, base, content, why) {
   // The whole website is made once before it goes live: what cannot be made is not published.
   try { const from = Date.now(); files(clean, await (await env.ASSETS.fetch(new Request(env.SITE + '/'))).text()); if (Date.now() - from > 2500) throw new Error('too slow'); } catch (err) { console.error('Not published:', err); refuse(422, 'The pages cannot be made with this. Undo your last change and try again.'); }
   for (const src of [...Object.values(clean.PICTURES).map(p => p.src), ...clean.EVENTS.map(e => e.picture).filter(Boolean)]) if (!(await env.DB.prepare('SELECT 1 FROM pictures WHERE id = ?').bind(src.slice(5)).first())) refuse(422, 'A picture is missing. Choose it again.');
-  const raw = changes({ ...now.content, SITE: 0 }, { ...clean, SITE: 0 }), list = worthSaying(raw).map(x => say(x, now.content, clean));
+  const raw = changes({ ...now.content, SITE: 0, STALE: 0 }, { ...clean, SITE: 0, STALE: 0 }), list = worthSaying(raw).map(x => say(x, now.content, clean));
   if (!list.length) refuse(422, 'Nothing has changed.');
-  clean.SITE.updated = today();
+  clean.STALE = stale(now.content, clean, raw); clean.SITE.updated = today();
   // Only the first of two at once gets the number.
   const { meta } = await env.DB.prepare('INSERT OR IGNORE INTO versions (n, at, who, content, changes) VALUES (?, ?, ?, ?, ?)').bind(now.n + 1, Date.now(), who.name, JSON.stringify(clean), JSON.stringify(why ? [{ what: why, from: '', to: '' }, ...list] : list)).run();
   if (!meta.changes) refuse(409, 'Somebody else has published in the meantime.', await live(env).then(l => ({ n: l.n, content: l.content })));
@@ -114,7 +114,7 @@ export const admin = {
   },
 
   // ---- the website
-  'GET /api/admin/content': async (request, env) => { await me(request, env, 'Website'); const { n, content } = await live(env); return reply({ n, content }); },
+  'GET /api/admin/content': async (request, env) => { await me(request, env, 'Website'); const { n, content } = await live(env), { results } = await env.DB.prepare("SELECT substr(ref, 4) AS k, max(at) AS at FROM deeds WHERE kind = 'checked' AND ref LIKE 'ar:%' GROUP BY ref").all(); return reply({ n, content, right: Object.fromEntries(results.map(r => [r.k, r.at])) }); }, // right: Arabic texts that somebody has looked at since their English changed.
   'POST /api/admin/publish': async (request, env) => { const who = await me(request, env, 'Website'), body = await read(request, env, 600e3); return reply(await publish(env, who, body.n, body.content)); },
   'GET /api/admin/history': async (request, env) => { await me(request, env, 'Website'); const { results } = await env.DB.prepare('SELECT n, at, who, changes FROM versions ORDER BY n DESC LIMIT 60').all(); return reply({ versions: results.map(v => ({ ...v, changes: JSON.parse(v.changes) })) }); },
   // Going back is publishing an older version again. Nothing is lost by it. 0 is the website as it was at first.

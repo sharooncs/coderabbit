@@ -3,6 +3,7 @@
 import { menu } from './menu.js';
 import { marketing, track, source } from './marketing.js';
 import { api, can, DEMO } from './api.js';
+import { lang, t, many, comma } from './say.js';
 import { $, el, steppers, tell, failed, chips, keep, lasting, busy, isBusy, num, myBranch, mark, again } from './form.js';
 import { checkPass, priceOf, passDays, openFor, branch, sellsPasses, hoursOn, clock, hourNow, today, addDays, sayDay, aed, ITEMS, BRANCHES } from './rules.js';
 
@@ -16,7 +17,7 @@ function days(want) { // The next days that this branch is open. Drawn again whe
   const { first, last } = passDays(new Date()), b = branch($('branch').value), good = d => !b || openFor(b, d) >= 1, list = [0, 1, 2, 3, 4, 5].map(n => addDays(first, n)).filter(good).slice(0, 4);
   const fits = want >= first && want <= last && good(want), gone = Boolean(want) && want > first && !fits, picked = fits ? want : gone ? null : list[0], other = picked && !list.includes(picked), // Never another day behind their back.
     n = d => (d === first ? 'Today' : d === addDays(first, 1) ? 'Tomorrow' : sayDay(d, { weekday: 'long', day: undefined, month: undefined, year: undefined }));
-  $('days').replaceChildren(...chips('days', [...list.map(d => ({ id: d, name: n(d), hours: sayDay(d, { weekday: undefined, month: 'short', year: undefined }) })), { id: 'other', name: 'Another day', hours: 'choose' }], other ? 'other' : picked)); say = gone ? `${b.name} is closed on ${sayDay(want, { year: undefined })}. Choose another day.` : ''; { const p = $('day-wrong'); p.textContent = say; p.hidden = !say; p.closest('.field').classList.toggle('bad', Boolean(say)); }
+  $('days').replaceChildren(...chips('days', [...list.map(d => ({ id: d, name: n(d), hours: sayDay(d, { weekday: undefined, month: 'short', year: undefined }) })), { id: 'other', name: 'Another day', hours: 'choose' }], other ? 'other' : picked)); say = gone ? t(`${b.name} is closed on ${sayDay(want, { year: undefined })}. Choose another day.`) : ''; { const p = $('day-wrong'); p.textContent = say; p.hidden = !say; p.closest('.field').classList.toggle('bad', Boolean(say)); }
   $('day').min = first; $('day').max = last; $('day').hidden = !other; if (other) $('day').value = picked;
   drawn = first;
 }
@@ -24,11 +25,11 @@ function draw() {
   const p = read(), wrong = Object.values(p.items).some(Number.isNaN), sum = wrong ? null : priceOf(p.items), b = branch(p.branch), h = b && p.day && p.day === today() ? hoursOn(b, p.day) : null, left = h ? h[1] - hourNow(new Date()) : 99;
   $('total').textContent = sum ? aed(sum.total) : '';
   const n = sum ? sum.children + sum.babies : 0, long = sum?.children ? ITEMS[new FormData(form).get('long')].name.toLowerCase() : '';
-  $('what').textContent = [n && `${n} ${n === 1 ? 'child' : 'children'}${long && !sum.babies ? `, ${long}` : ''}`, b?.name, p.day && (p.day === today() ? 'today' : sayDay(p.day, { weekday: 'short', month: 'short', year: undefined }))].filter(Boolean).join(', ');
-  if (!isBusy(pay)) pay.textContent = 'Pay';
+  $('what').textContent = [n && `${many(n, 'child')}${long && !sum.babies ? comma() + long : ''}`, b?.name, p.day && (p.day === today() ? t('today') : sayDay(p.day, { weekday: 'short', month: 'short', year: undefined }))].filter(Boolean).join(comma());
+  if (!isBusy(pay)) pay.textContent = t('Pay');
   if (left < 3) tellDay(`${b.name} closes at ${clock(h[1])} today.`); else tellDay('');
 }
-const tellDay = words => { let p = $('closing'); if (!p) { p = el('p', { className: 'hint', id: 'closing', role: 'status' }); $('day').after(p); } if (p.textContent !== words) p.textContent = words; };
+const tellDay = words => { let p = $('closing'); if (!p) { p = el('p', { className: 'hint', id: 'closing', role: 'status' }); $('day').after(p); } words = t(words); if (p.textContent !== words) p.textContent = words; };
 const save = () => keep('ow-wish', { ...read(), long: new FormData(form).get('long'), who: ['kids', 'babies', 'extra'].map(i => $(i).value || '0'), wish: mark() });
 const check = t => { const f = t.closest('.bad'); if (f) tell(form, checkPass(read()).errors, f.closest('[data-field=items]') ?? f.parentElement, false); };
 
@@ -47,7 +48,7 @@ form.addEventListener('submit', async e => {
   if (!tell(form, errors)) return;
   busy(pay, true, 'One moment…'); failed(); myBranch(clean.branch);
   try {
-    const o = await api('POST', '/orders', { ...p, source: source() });
+    const o = await api('POST', '/orders', { ...p, lang, source: source() });
     if (o.total !== clean.total) { busy(pay, false); failed('Our prices have just changed. Load this page again to see them.'); return; }
     keep('ow-buying', { id: o.id, total: o.total, items: clean.items }); lasting('ow-family', { who: ['kids', 'babies', 'extra'].map(i => $(i).value || '0'), long: new FormData(form).get('long') });
     track('begin_checkout', { value: o.total, currency: 'AED', branch: clean.branch, items: Object.entries(clean.items).map(([id, quantity]) => ({ item_id: id, item_name: ITEMS[id].name, price: ITEMS[id].price, quantity })) });
@@ -81,9 +82,9 @@ document.addEventListener('visibilitychange', fresh); setInterval(fresh, 60e3);
 addEventListener('pageshow', e => { if (e.persisted) { busy(pay, false); fresh(); } });
 // Somebody with a pass for today may only be looking for it.
 const have = Object.values(lasting('ow-passes') ?? {}).filter(p => p.day === today() && p.status === 'paid' && p.used.children + p.used.babies < p.children + p.babies)[0];
-if (have) { $('have').append(`You have a pass for today at ${branch(have.branch)?.name ?? have.branch}. `, el('a', { href: form.closest('main').querySelector('.lead a').href + '#' + have.token }, 'Open it')); $('have').hidden = false; }
+if (have) { $('have').append(t(`You have a pass for today at ${branch(have.branch)?.name ?? have.branch}.`), ' ', el('a', { href: form.closest('main').querySelector('.lead a').href + '#' + have.token }, 'Open it')); $('have').hidden = false; }
 const paying = wish.startsWith('waiting-'); if (paying) waiting(wish.slice(8));
 form.hidden = paying; // At once. Whether passes are sold is only a formality, and is known a moment later.
 if (wish === 'cancelled') failed('You did not pay, and nothing was taken. Your choices are still here.');
 const bar = document.querySelector('.paybar'), tall = () => bar.classList.toggle('still', bar.offsetHeight > innerHeight * .28); addEventListener('resize', tall); document.fonts?.ready.then(tall); tall(); // Very large letters: the bar would hide the form.
-if (!paying) try { const { passes } = await can(); if (!passes || !BRANCHES.some(sellsPasses)) { form.hidden = true; $('closed').hidden = false; document.querySelector('h1').textContent = 'Play passes'; document.querySelector('.ask .lead').hidden = true; } } catch { /* No connection: they are told when they press Pay. */ }
+if (!paying) try { const { passes } = await can(); if (!passes || !BRANCHES.some(sellsPasses)) { form.hidden = true; $('closed').hidden = false; document.querySelector('h1').textContent = t('Play passes'); document.querySelector('.ask .lead').hidden = true; } } catch { /* No connection: they are told when they press Pay. */ }

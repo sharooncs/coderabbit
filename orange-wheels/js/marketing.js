@@ -3,6 +3,7 @@
 // 2. what they do that matters, as events for Google and the advert platforms;
 // 3. asking first. Nothing is loaded from anyone else before a visitor agrees, and nobody is asked without a tag. The tags
 //    are filled in in the control room.
+import { t } from './say.js';
 import { TAGS } from '../live/data.js';
 
 const store = (kind, key, value) => { try { const s = window[kind]; if (value === undefined) return s.getItem(key); if (value === null) s.removeItem(key); else s.setItem(key, value); } catch { /* A browser may not allow it. */ } return null; };
@@ -83,8 +84,8 @@ const forget = () => { // What the tags have left behind. They set it for this w
 function ask(again) {
   document.querySelector('.consent')?.remove();
   const box = document.createElement('section');
-  box.className = 'consent'; box.setAttribute('aria-label', 'Cookies');
-  box.innerHTML = '<p>May we measure which pages and adverts work?</p><div><button type="button" class="btn line" data-no>No</button><button type="button" class="btn line" data-yes>Yes</button></div>';
+  box.className = 'consent'; box.setAttribute('aria-label', t('Cookies'));
+  box.innerHTML = `<p>${t('May we measure which pages and adverts work?')}</p><div><button type="button" class="btn line" data-no>${t('No')}</button><button type="button" class="btn line" data-yes>${t('Yes')}</button></div>`;
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const yes = 'yes' in b.dataset, before = said();

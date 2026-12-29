@@ -15,6 +15,7 @@ const read = file => fs.readFileSync(path.join(SITE, file), 'utf8'), print = tex
 
 const made = files(CONTENT, read('index.html'), { demo });
 for (const [file, text] of Object.entries(made)) write(file, text);
+write('ar/passes/my/sw.js', read('passes/my/sw.js')); // Each language keeps its own page for when there is no signal.
 // The templates' own fingerprint. The server makes its pages again when it changes.
 const stamp = `// Written by orange-wheels-build/build.mjs.\nexport const STAMP = '${print(['admin/make/pages.js', 'admin/make/files.js', 'js/hours.js'].map(read).join('') + read('index.html').replace(/<!-- made: ([\w-]+) -->[^]*?<!-- \/made -->/g, '')).toString('hex').slice(0, 12)}';\n`;
 
@@ -25,7 +26,7 @@ write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /api/\n\n# Named as well
 
 // For the host (Cloudflare and Netlify read these two files). Scripts may only come from us, from the marketing tags, and
 // the few lines inside the pages that are known by their fingerprint.
-const inline = new Set(Object.values(made).flatMap(h => [...h.matchAll(/<script>([^]*?)<\/script>/g)].map(m => `'sha256-${print(m[1]).toString('base64')}'`)));
+const inline = new Set(Object.values(made).flatMap(h => [...h.matchAll(/<script(?: data-turn)?>([^]*?)<\/script>/g)].map(m => `'sha256-${print(m[1]).toString('base64')}'`)));
 const scripts = 'https://www.googletagmanager.com https://googleads.g.doubleclick.net https://www.googleadservices.com https://connect.facebook.net https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com';
 const calls = 'https://www.googletagmanager.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.g.doubleclick.net https://www.googleadservices.com https://pagead2.googlesyndication.com https://google.com https://www.google.com https://www.google.ae https://connect.facebook.net https://www.facebook.com https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com';
 const policy = `default-src 'self'; script-src 'self' ${[...inline].join(' ')} ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${calls}; connect-src 'self' ${calls}; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://tr.snapchat.com https://td.doubleclick.net https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`;
@@ -51,6 +52,8 @@ write('_headers', `/*
   ! Content-Security-Policy
   Content-Security-Policy: ${inside}
 /passes/my/*
+  X-Robots-Tag: noindex
+/ar/passes/my/*
   X-Robots-Tag: noindex
 `);
 // Every old address in the ways people write it: with and without a slash at the end.

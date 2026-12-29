@@ -5,6 +5,8 @@ import { today as dayNow, addDays, sayDay, sayHours, hoursOn, sayOpen, weekday }
 import { ruleset, aed } from '../js/ruleset.js';
 import { facts } from './make/files.js';
 import { ends } from './make/pages.js';
+import { arabic as arabicOf } from './make/arabic.js';
+import { lacking, outdated } from './make/changes.js';
 
 export { api, DEMO, $, el, fill, busy, isBusy, aed, keep };
 export const root = new URL('../', import.meta.url).href;
@@ -30,11 +32,11 @@ export const dialog = (title, ...inside) => { const d = el('dialog', { className
 
 export let me = null, site = null; // site: { n, content }, once it is loaded
 export const can = role => me?.roles.includes(role);
-export const setSite = s => { site = s; rules = ruleset(facts(s.content)); };
-export let rules = null;
+export const setSite = s => { site = { right: site?.right, ...s }; rules = ruleset(facts(s.content)); rulesAr = ruleset(facts(arabicOf(s.content))); };
+export let rules = null, rulesAr = null; // rulesAr: the same with Arabic names, for letters to parents.
 export async function getSite(fresh) {
   if (site && !fresh) return site;
-  if (can('Website')) setSite(await ask('GET', '/admin/content')); else { site = { n: 0, content: (await import('./make/content.js')).CONTENT }; const now = await import('../live/data.js?' + Date.now()); site.content = { ...site.content, BRANCHES: now.BRANCHES }; rules = ruleset(now); } // Names, prices and branches as they are live.
+  if (can('Website')) setSite(await ask('GET', '/admin/content')); else { site = { n: 0, content: (await import('./make/content.js')).CONTENT }; const now = await import('../live/data.js?' + Date.now()); site.content = { ...site.content, BRANCHES: now.BRANCHES }; rules = ruleset(now); rulesAr = ruleset({ ...now, ...now.AR }); } // Names, prices and branches as they are live.
   return site;
 }
 // Every call goes through here: whoever is not signed in any more is taken to the door, and nothing they typed is lost.
@@ -96,7 +98,7 @@ export const HOLIDAYS = [['2027-01-01', 'New Year’s Day'], ['2027-03-09', 'Eid
 // The points come from the server, so that the number at the top is always the right one.
 export const score = async () => { try { points((await api('GET', '/admin/me')).points ?? 0); } catch { /* only a number */ } };
 const points = n => { fill($('points'), slice(8, 8), el('strong', {}, String(n)), el('span', { className: 'sr' }, ' points this week')); };
-function missions(t, c) {
+function missions(t, c, seen) {
   const right = (ref, words = 'Still right') => [words, async b => { busy(b, true, 'Noted'); return (await ask('POST', '/admin/checked', { ref, later: words === 'Not now' })).points ?? 10; }], out = [], day = dayNow(), old = (ref, days) => !(t.checked[ref] > Date.now() - days * 864e5), pic = n => `${root}media/${n}.webp`, add = m => out.push(m);
   for (const p of t.waiting.length > 3 ? [t.waiting[0], t.waiting[1], t.waiting.at(-1)] : t.waiting) add({ kind: 'party', pic: pic(`party/${p.theme === 'help' ? 'orange' : p.theme}-s`), title: p.child ? `${p.child} turns ${p.age}` : `${[8, 11].includes(p.age) ? 'An' : 'A'} ${p.age}${[, 'st', 'nd', 'rd'][p.age] ?? 'th'} birthday`, text: `${sayDay(p.day, { year: undefined })}. ${p.name} has been waiting for ${waited(p.at)}.`, late: Date.now() - p.at > 864e5, worth: 20, act: ['Answer', () => go('parties/' + p.ref)] });
   const extra = (t.waitingAll ?? t.waiting.length) - 3; if (extra > 0) add({ kind: 'more', pic: pic('party/carnival-s'), title: extra === 1 ? 'One more parent is waiting' : `${extra} more parents are waiting`, text: 'They are all on the board.', act: ['Open the board', () => go('parties')] });
@@ -110,13 +112,14 @@ function missions(t, c) {
   const ask1 = (ref, days, m) => old(ref, days) && add({ worth: 10, ...m, other: right(ref) }), price = id => c.PLAY.find(p => p.id === id).price, turn = Math.floor(Date.parse(day) / 864e5), b = c.BRANCHES[turn % c.BRANCHES.length], q = c.FAQ[turn % c.FAQ.length];
   ask1('prices', 30, { kind: 'prices', pic: pic('pages/town-s'), title: 'Are the prices right?', text: `Two hours ${aed(price('play-2h'))}, half day ${aed(price('play-half'))}, full day ${aed(price('play-full'))}, the club ${aed(c.MEMBERSHIP.price)}.`, act: ['Change one', () => go('website/page/prices')] });
   ask1('hours-' + b.id, 20, { kind: 'hours', pic: c.PICTURES['at-' + b.id] ? `${root}${c.PICTURES['at-' + b.id].src}-s.webp` : pic('pages/front-s'), title: `${b.name}: are the hours right?`, text: sayHours(b.hours).join('. ') + '.', act: ['Change them', () => go('website/branch/' + b.id)] });
+  const arabic = lacking(c).length + outdated(c, seen).length; if (arabic) add({ kind: 'arabic', pic: pic('pages/hall-s'), title: arabic === 1 ? 'One text needs its Arabic' : `${arabic} texts need their Arabic`, text: 'New in English, or changed since. The Arabic website shows them in English, or still says the old thing.', worth: 15, act: ['Look at them', () => go('website/arabic')] });
   if (out.length < 5 && !c.WORDS.terms) add({ kind: 'terms', pic: pic('pages/cafe-s'), title: 'The terms are still on the old website', text: 'Copy the text over once, and it has a page of its own here.', worth: 15, act: ['Paste them', () => go('website/terms')] });
   if (out.length < 5) { const bare = c.BRANCHES.filter(x => !c.PICTURES['at-' + x.id]), x = bare[turn % (bare.length || 1)]; if (x && old('photo-' + x.id, 20)) add({ kind: 'photo', pic: pic('pages/windmill-s'), title: `${x.name} has no photo of its own`, text: 'A real one of the entrance helps parents find it, and Google too.', worth: 15, act: ['Add a photo', () => go('website/branch/' + x.id)], other: right('photo-' + x.id, 'Not now') }); }
   if (out.length < 5) ask1('faq-' + q.id, 40, { kind: 'faq', pic: pic('pages/cafe-s'), title: 'Is this answer still true?', text: `“${q.q}”`, act: ['Read it', () => go('website/question/' + q.id)] });
   return out.slice(0, 7);
 }
 async function today(stage) {
-  const [t, s] = await Promise.all([ask('GET', '/admin/today'), getSite()]); if (!stage.isConnected) return; const c = s.content, list = missions(t, c), day = dayNow(), done = new Set(); let n = t.team.reduce((k, x) => k + x.today, 0) ? Math.min(5, Math.ceil(t.team.reduce((k, x) => k + x.today, 0) / 15)) : 0;
+  const [t, s] = await Promise.all([ask('GET', '/admin/today'), getSite()]); if (!stage.isConnected) return; const c = s.content, list = missions(t, c, s.right), day = dayNow(), done = new Set(); let n = t.team.reduce((k, x) => k + x.today, 0) ? Math.min(5, Math.ceil(t.team.reduce((k, x) => k + x.today, 0) / 15)) : 0;
   const total = () => n + list.length - done.size, wheel = el('div', { className: 'wheel' }), hour = (new Date().getUTCHours() + 4) % 24, hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const say = () => { const left = list.length - done.size; fill(wheel, slice(Math.max(total(), 1), n), el('p', {}, el('strong', {}, left ? String(left) : 'All done'), left ? el('span', {}, left === 1 ? 'thing to do' : 'things to do') : null)); };
   const card = m => {

@@ -1,8 +1,9 @@
 // The rules of booking, used by the pages and by the server alike: what can be chosen, what it costs, what is missing.
 // They are made for one version of the content, so that a price or an opening time changes everywhere at once.
-import { hoursOn, clock, today, addDays, weekday, sayDay, real, hourNow } from './hours.js';
+import { hoursOn, sayOpen, today, addDays, weekday, sayDay, real, hourNow } from './hours.js';
 
-export const aed = n => `AED ${n.toLocaleString('en-AE')}`;
+import { aed, t, comma } from './say.js';
+export { aed };
 export const mostlyLatin = n => String(n ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 // Countries where the first 0 goes when a number is dialled from abroad.
 const HOME = /^\+(20|27|33|44|49|61|62|63|90|91|92|94|961|962|963|964|965|966|967|968|973|974|977|880)0(?=\d{6})/;
@@ -35,11 +36,11 @@ export function ruleset({ BRANCHES, PASS, PARTY }) {
   // The parts of a day that a branch is open for at least so many hours.
   const partsOf = (b, day, now = new Date(), least = 1) => {
     const h = hoursOn(b, day), hour = day === today(now) ? hourNow(now) : 0;
-    return !h ? [] : PARTS.filter(([, , from, to]) => Math.min(to, h[1]) - Math.max(from, h[0], hour) >= least).map(([id, name, from, to]) => ({ id, name, hours: `${clock(Math.max(from, h[0]))} to ${clock(Math.min(to, h[1]))}` }));
+    return !h ? [] : PARTS.filter(([, , from, to]) => Math.min(to, h[1]) - Math.max(from, h[0], hour) >= least).map(([id, name, from, to]) => ({ id, name: t(name), hours: sayOpen([Math.max(from, h[0]), Math.min(to, h[1])]) }));
   };
   // How many hours a branch is still open on a day.
   const openFor = (b, day, now = new Date()) => { const h = hoursOn(b, day); return h ? h[1] - Math.max(h[0], day === today(now) ? hourNow(now) : 0) : 0; };
-  const sayPart = id => PARTS.find(p => p[0] === id)?.[1] ?? 'Any time';
+  const sayPart = id => t(PARTS.find(p => p[0] === id)?.[1] ?? 'Any time');
   const passDays = now => ({ first: today(now), last: addDays(today(now), PASS.ahead) });
   const partyDays = now => ({ first: addDays(today(now), PARTY.notice), last: addDays(today(now), PARTY.ahead) });
   const sellsPasses = b => Boolean(b) && b.passes !== false && !b.closed, hostsParties = b => Boolean(b) && b.parties !== false && !b.closed;
@@ -97,20 +98,20 @@ export function ruleset({ BRANCHES, PASS, PARTY }) {
   };
   // A birthday request in words: for WhatsApp, and for the branch. Without a number, it is being sent from their own WhatsApp.
   const partyWords = (p, ref) => {
-    const b = branch(p.branch), name = (list, id, none) => list.find(x => x.id === id)?.name ?? none, cost = partyTotal(p);
+    const b = branch(p.branch), name = (list, id, none) => list.find(x => x.id === id)?.name ?? t(none), cost = partyTotal(p);
     return [
       'Hello Orange Wheels, I would like to ask about a birthday party.', '',
-      `Branch: ${b ? `${b.name}, ${b.city}` : 'please help me choose'}`,
-      `Date: ${sayDay(p.day)}${p.time !== 'any' ? `, ${sayPart(p.time).toLowerCase()}` : ''}`,
+      `Branch: ${b ? `${b.name}${comma()}${t(b.city)}` : t('please help me choose')}`,
+      `Date: ${sayDay(p.day)}${p.time !== 'any' ? comma() + sayPart(p.time).toLowerCase() : ''}`,
       `Birthday child: ${p.child ? `${p.child}, ` : ''}turning ${p.age}`,
       `Children: ${p.children}${p.adults ? `, extra adults: ${p.adults}` : ''}`,
       `Package: ${name(PARTY.packages, p.pack, 'please help me choose')}`,
       `Theme: ${name(PARTY.themes, p.theme, 'not sure yet')}`,
-      ...(p.extras.length ? [`Also: ${p.extras.map(x => name(PARTY.extras, x).toLowerCase()).join(', ')}`] : []),
+      ...(p.extras.length ? [`Also: ${p.extras.map(x => name(PARTY.extras, x).toLowerCase()).join(comma())}`] : []),
       ...(p.note ? [`Note: ${p.note.replace(/\n+/g, ' / ')}`] : []), ...(cost ? [`Estimate on the website: ${aed(cost.total)}${cost.least ? `, for at least ${cost.least} children` : ''}`] : []), '',
       ...(p.name ? [`My name: ${p.name}`] : []), ...(p.mobile ? [`Mobile: ${p.mobile}`] : []), ...(p.email ? [`Email: ${p.email}`] : []),
       ...(p.language === 'ar' ? ['Please answer in Arabic if possible.'] : []), ...(ref ? [`Ref ${ref}`] : []),
-    ].join('\n').trim();
+    ].map(t).join('\n').trim();
   };
   return { BRANCHES, PASS, PARTY, ITEMS, branch, partsOf, openFor, sayPart, passDays, partyDays, sellsPasses, hostsParties, priceOf, checkPass, checkParty, partyTotal, partyWords };
 }

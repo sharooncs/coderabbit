@@ -26,8 +26,10 @@ const stripe = env => {
         [`line_items[${i}][quantity]`, n], [`line_items[${i}][price_data][currency]`, 'aed'], [`line_items[${i}][price_data][unit_amount]`, ITEMS[id].price * 100],
         [`line_items[${i}][price_data][product_data][name]`, `Stay N Play: ${ITEMS[id].name}`], [`line_items[${i}][price_data][product_data][description]`, `${branch(order.branch).name}, ${sayDay(order.day)}`],
       ]);
-      const s = await call('checkout/sessions', [['mode', 'payment'], ['client_reference_id', order.id], ['phone_number_collection[enabled]', 'true'], ['expires_at', Math.floor(Date.now() / 1000) + 1860],
-        ['success_url', `${env.SITE}/api/pay/back?order=${order.id}`], ['cancel_url', `${env.SITE}/passes/#cancelled`], ['payment_intent_data[metadata][order]', order.id], ...lines], order.id);
+      const ask = (extra = []) => call('checkout/sessions', [...extra, ['mode', 'payment'], ['client_reference_id', order.id], ['phone_number_collection[enabled]', 'true'], ['expires_at', Math.floor(Date.now() / 1000) + 1860],
+        ['success_url', `${env.SITE}/api/pay/back?order=${order.id}`], ['cancel_url', `${env.SITE}${order.lang === 'ar' ? '/ar' : ''}/passes/#cancelled`], ['payment_intent_data[metadata][order]', order.id], ...lines], order.id + (extra.length ? ' ar' : ''));
+      // Stripe's page speaks Arabic since December 2026. An account that cannot do that yet gets the usual page.
+      const s = order.lang === 'ar' ? await ask([['locale', 'ar']]).catch(err => { if (!/locale/i.test(err.message)) throw err; return ask(); }) : await ask();
       return { url: s.url, session: s.id };
     },
     async paid(order) {

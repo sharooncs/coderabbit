@@ -2,16 +2,17 @@
 // Links between pages start with "/"; files.js makes them relative where that is needed.
 // data-e="..." says which piece of the content a part of the page shows. The control room uses it: click there, change it.
 import { sayOpen, sayHours, sayDay, clock, hoursOn, today, addDays } from '../../js/hours.js';
+import { lang, t as said, many, list as join, aed as money } from '../../js/say.js';
 
 const esc = t => String(t ?? '').replace(/&(?!#?\w+;)/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const cityId = c => c.toLowerCase().replace(/ /g, '-'), WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], say = n => NUMBERS[n] ?? String(n), big = t => t[0].toUpperCase() + t.slice(1);
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], say = n => (lang === 'en' && NUMBERS[n]) || String(n), big = t => t[0].toUpperCase() + t.slice(1);
 const span = h => h.split('-').map(Number), hour = t => Number(t.slice(0, 2)) + Number(t.slice(3)) / 60;
 
 // What can be filled into a text: {play-2h} is the price of two hours, and so on. A text then never disagrees with a price.
 export const tokens = d => {
-  const all = [...d.PLAY, ...d.DROP, ...d.WORKSHOP, ...d.PARTY.extras.map(x => ({ ...x, id: 'extra-' + x.id }))], cities = [...new Set(d.BRANCHES.map(b => b.city))], join = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? ''), many = d.BRANCHES.length, areas = `${say(many)} play ${many === 1 ? 'area' : 'areas'}`, n = c => d.BRANCHES.filter(b => b.city === c).length;
-  return { ...Object.fromEntries(all.map(x => [x.id, `AED ${x.price}`])), member: `AED ${d.MEMBERSHIP.price}`, 'party-from': String(d.PARTY.from), branches: `${say(many)} ${many === 1 ? 'location' : 'locations'}`, areas, Areas: big(areas), places: join(cities), Places: join([...cities].sort((a, b) => n(b) - n(a))), where: join(cities.map(c => `${say(n(c))} in ${c}`)), count: say(d.BRANCHES.length), Count: big(say(d.BRANCHES.length)), 'in-abu-dhabi': say(n('Abu Dhabi')), 'in-dubai': say(n('Dubai')), 'in-sharjah': say(n('Sharjah')) };
+  const all = [...d.PLAY, ...d.DROP, ...d.WORKSHOP, ...d.PARTY.extras.map(x => ({ ...x, id: 'extra-' + x.id }))], cities = [...new Set(d.BRANCHES.map(b => b.city))], count = d.BRANCHES.length, areas = lang === 'en' ? `${say(count)} play ${count === 1 ? 'area' : 'areas'}` : many(count, 'area'), n = c => d.BRANCHES.filter(b => b.city === c).length;
+  return { ...Object.fromEntries(all.map(x => [x.id, money(x.price)])), member: money(d.MEMBERSHIP.price), 'party-from': String(d.PARTY.from), branches: lang === 'en' ? `${say(count)} ${count === 1 ? 'location' : 'locations'}` : many(count, 'branch'), areas, Areas: big(areas), places: join(cities.map(said)), Places: join([...cities].sort((a, b) => n(b) - n(a)).map(said)), where: join(cities.map(c => (lang === 'en' ? `${say(n(c))} in ${c}` : `${n(c)} في ${said(c)}`))), count: say(d.BRANCHES.length), Count: big(say(d.BRANCHES.length)), 'in-abu-dhabi': say(n('Abu Dhabi')), 'in-dubai': say(n('Dubai')), 'in-sharjah': say(n('Sharjah')) };
 };
 // As plain text, for search engines and AI assistants.
 export const plain = (d, t) => { const f = tokens(d); return String(t ?? '').replace(/\{([\w-]+)\}/g, (all, k) => (Object.hasOwn(f, k) ? f[k] : all)).replace(/\[([^[\]]+)\]\([^()]+\)/g, '$1').replace(/&nbsp;/g, ' ').replace(/<\/?[a-z][^>]*>/gi, ''); };
@@ -19,16 +20,17 @@ export const plain = (d, t) => { const f = tokens(d); return String(t ?? '').rep
 // ---- events: when, in words, and until when they are shown
 export const ends = e => Date.parse(`${e.to}T${e.ends}:00+04:00`);
 export const when = e => {
+  if (lang === 'ar') return [e.from === e.to ? sayDay(e.from) : e.days ? `<bdi>${e.days}</bdi>` : 'كل يوم', sayOpen([hour(e.starts), hour(e.ends)]), e.from !== e.to && `من ${sayDay(e.from, { weekday: undefined, year: undefined })} إلى ${sayDay(e.to, { weekday: undefined })}`, e.price && `${e.price}&nbsp;درهم لكل طفل`].filter(Boolean).join('، ');
   const time = `${clock(hour(e.starts))} to ${clock(hour(e.ends))}`, cost = e.price ? `, AED&nbsp;${e.price} per child` : '';
   return e.from === e.to ? `${sayDay(e.from)}, ${time}${cost}` : `${e.days ? `<bdi>${e.days}</bdi>` : 'Every day'}, ${time}, ${sayDay(e.from, { weekday: undefined, year: undefined })} to ${sayDay(e.to, { weekday: undefined })}${cost}`;
 };
-const names = (d, at) => { const n = at.map(id => d.BRANCHES.find(b => b.id === id)?.name).filter(Boolean); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
-export const eventText = (d, e) => `${e.text}${e.at.length ? ` At ${e.at.length === d.BRANCHES.length ? 'every branch' : names(d, e.at)}.` : ''}`;
+const names = (d, at) => { const n = at.map(id => d.BRANCHES.find(b => b.id === id)?.name).filter(Boolean); return join(n); };
+export const eventText = (d, e) => { const every = e.at.length === d.BRANCHES.length; return `${e.text}${e.at.length ? (lang === 'en' ? ` At ${every ? 'every branch' : names(d, e.at)}.` : ` الفروع المشاركة: ${every ? 'جميع الفروع' : names(d, e.at)}.`) : ''}`; };
 
 const tools = d => {
-  const S = d.SITE, f = tokens(d), aed = n => `AED&nbsp;${n}`, call = `<a href="tel:${S.dial}">${S.phoneShown}</a>`;
+  const S = d.SITE, f = tokens(d), aed = n => (lang === 'en' ? `AED&nbsp;${n}` : `${n}&nbsp;درهم`), call = `<a href="tel:${S.dial}">${S.phoneShown}</a>`;
   // A text: its price tags filled in, [links](/prices/) made, and the phone number made to dial.
-  const rich = t => esc(t).replace(/\{([\w-]+)\}/g, (all, k) => (Object.hasOwn(f, k) ? f[k].replace(/^AED /, 'AED&nbsp;') : all)).replace(/\[([^[\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/<a [^>]*>[^]*?<\/a>|800 ORANGE/g, m => (m[0] === '<' ? m : call));
+  const rich = t => esc(t).replace(/\{([\w-]+)\}/g, (all, k) => (Object.hasOwn(f, k) ? f[k].replace(/^AED | (?=درهم$)/, m => m.trim() + '&nbsp;') : all)).replace(/\[([^[\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/<a [^>]*>[^]*?<\/a>|800 ORANGE/g, m => (m[0] === '<' ? m : call));
   const e = path => ` data-e="${path}"`;
   // A headline or a line that can be changed in the control room. key is its name, and stays.
   const w = (key, text, tag = 'p', more = '') => `<${tag}${more}${e('WORDS/' + key)}>${rich(d.WORDS[key] ?? text)}</${tag}>`;
@@ -58,13 +60,14 @@ export function pages(d, { demo = false, now = new Date() } = {}) {
   const list = [];
 
   const page = ({ file, name, title, about, body, picture, crumbs = [], json = [], script = 'page', listed = true, tool = false, cls = '' }) => {
-    const address = S.url + '/' + file.replace(/index\.html$/, ''), trail = [['Home', '/'], ...crumbs, [name, address.slice(S.url.length)]];
+    const at = file.replace(/index\.html$/, ''), address = S.url + HERE() + at, trail = [['Home', '/'], ...crumbs, [name, '/' + at]];
     const graph = [{ '@type': 'WebPage', '@id': address, url: address, name: title, description: about, inLanguage: 'en', isPartOf: { '@id': S.url + '/#website' }, about: { '@id': S.url + '/#org' }, dateModified: S.updated },
-      { '@type': 'BreadcrumbList', itemListElement: trail.map(([n, to], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: S.url + to })) }, ...(json.some(j => j['@id']?.endsWith('/#org')) ? [] : [org(S)]), ...json];
+      { '@type': 'BreadcrumbList', itemListElement: trail.map(([n, to], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: S.url + HERE() + to.slice(1) })) }, ...(json.some(j => j['@id']?.endsWith('/#org')) ? [] : [org(S)]), ...json];
     const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${BOTH(file) ? ` data-ar="/ar/${at}"` : ''}>
 <head>
-${head({ S, title, about, address, listed, picture: picture ?? 'hall' })}
+${head({ S, title, about, address, at, listed, picture: picture ?? 'hall' })}
+${BOTH(file) ? TURN : ''}
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/pages.css">
 ${listed ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>\n` : ''}<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
@@ -72,7 +75,7 @@ ${listed ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'h
 </head>
 <body class="${['inner-page', tool ? 'tool' : '', cls].filter(Boolean).join(' ')}">
 <a class="skip" href="#main">Skip to the content</a>
-${demo ? demoNote + '\n' : ''}${header(d, '/' + file.replace(/index\.html$/, ''), on)}
+${demo ? demoNote + '\n' : ''}${header(d, '/' + at, on, BOTH(file))}
 <main id="main" tabindex="-1">
 ${cls === 'desk' ? '' : notice(d, now)}${crumbs.length ? `<nav class="crumbs" aria-label="You are here"><a href="/">Home</a>${crumbs.map(([n, to]) => ` <span aria-hidden="true">/</span> <a href="${to}">${n}</a>`).join('')}</nav>\n` : ''}${body}
 </main>
@@ -81,7 +84,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
 </body>
 </html>
 `;
-    list.push({ file, name, about, html, list: listed });
+    list.push({ file, name, about, html, list: listed, tool: tool && BOTH(file) });
   };
   const btn = (to, text, cls = '') => `<a class="btn${cls ? ' ' + cls : ''}" href="${to}">${text}</a>`;
   const hero = (slot, text, h1, line, acts = '', key, own = slot) => `<header class="hero"${e('PICTURES/' + own)}>
@@ -349,7 +352,7 @@ ${promo}`,
   page({
     file: 'privacy/index.html', name: 'Privacy', title: 'How this website handles your details | Orange Wheels', picture: 'front', about: 'What this website stores about you, why, for how long, and how to have it deleted.',
     body: `<section class="band top-band text"><h1>How we handle your details</h1><p class="note">Last changed on ${sayDay('2026-12-29', { weekday: undefined })}. ${S.legal}.</p>
-  <h2>When you only look around</h2><p>We do not ask who you are. While you are on the website, your browser remembers which advert or website brought you here, so that we can tell which ones help. That note is gone when you close the tab, unless you send us a request, when it is sent along. It also remembers the branch you chose last, to save you a step next time. That stays in your browser.</p>
+  <h2>When you only look around</h2><p>We do not ask who you are. While you are on the website, your browser remembers which advert or website brought you here, so that we can tell which ones help. That note is gone when you close the tab, unless you send us a request, when it is sent along. It also remembers the branch and the language you chose last, to save you a step next time. That stays in your browser.</p>
   <h2>When you plan a birthday</h2><p>We receive what you fill in: your name and mobile number, your email if you give it, the first name of the birthday child if you give it, their age, and your wishes. We use it to answer you and to plan the party. The branch you chose sees it. What you have typed is also kept in your own browser until you send it or close the tab.</p>
   <h2>When you buy a play pass</h2><p>You pay with the payment provider, on their page. They pass on your name, email address and mobile number, and tell us that you paid. We never see your card number. Your pass is also kept in the browser you opened it with, so that it works without a connection, until its day is over. If you sign in to see your passes, a cookie keeps you signed in for 30 days, or until you sign out.</p>
   <h2>WhatsApp</h2><p>If you write to us there, WhatsApp’s own rules apply as well.</p>
@@ -375,6 +378,11 @@ ${promo}`,
 const RULES = 'Come at any time on your day, while your branch is open. Your play time starts when you come in\nShow the QR code at the desk. Each child gets a wristband\nNot everyone there yet? We only count those who come in\nAn adult stays with the children. For Drop N Shop, ask at the desk\nCan’t come that day? Message us before it begins, and we move your pass to another day or branch\nPasses are not refunded';
 const demoNote = '<aside class=\"demo-note\" aria-label=\"Preview\">Preview, with made-up payments. Also have a look at the <a href="/admin/">control room</a> and the <a href="/staff/">desk</a>.</aside>';
 const NOTHING = '<p class="lead">Nothing special is planned right now. Playing is always on: <a href="/locations/">find your nearest branch</a>.</p>';
+// ---- two languages. The pages for the team are only in English.
+const HERE = () => (lang === 'ar' ? '/ar/' : '/'), BOTH = file => !/^(staff|admin|404)/.test(file);
+const switcher = at => `<a class="lang" href="/ar${at}" lang="ar" hreflang="ar" data-lang="ar">العربية</a>`;
+// Phones and computers set to Arabic get the Arabic page, unless they have chosen English before.
+export const TURN = `<script data-turn>(h => { let s; try { s = localStorage.getItem('ow-lang'); } catch {} if (/^"?ar/i.test(s || (navigator.languages || [])[0] || navigator.language || '')) location.replace(h.dataset.ar + location.search + location.hash); })(document.documentElement)</script>\n`;
 const mapLink = b => b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${b.city}`);
 const mineOr = (d, b) => (d.PICTURES['at-' + b.id] ? 'at-' + b.id : 'front');
 const termsLink = d => (d.WORDS.terms ? '/terms/' : d.SITE.terms);
@@ -388,11 +396,11 @@ const place = (d, b, now) => {
     ...(b.closed ? {} : { openingHoursSpecification: [...new Set(week)].map(h => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: WEEK.filter((_, i) => week[i] === h), ...both(h) })) }),
     ...(!b.closed && specials(b, now).length > 0 && { specialOpeningHoursSpecification: specials(b, now).map(([day, h]) => ({ '@type': 'OpeningHoursSpecification', validFrom: day, validThrough: day, ...(h === 'closed' ? { opens: '00:00', closes: '00:00' } : both(h)) })) }) };
 };
-const head = ({ S, title, about, address: at, listed, picture }) => `<meta charset="utf-8">
+const head = ({ S, title, about, address: at, at: path, listed, picture }) => `<meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(about)}">
-${listed ? `<link rel="canonical" href="${at}">\n<meta name="robots" content="index, follow, max-image-preview:large">` : '<meta name="robots" content="noindex">'}
+${listed ? `<link rel="canonical" href="${at}">\n<link rel="alternate" hreflang="en" href="${S.url}/${path}"><link rel="alternate" hreflang="ar" href="${S.url}/ar/${path}"><link rel="alternate" hreflang="x-default" href="${S.url}/${path}">\n<meta name="robots" content="index, follow, max-image-preview:large">` : '<meta name="robots" content="noindex">'}
 <meta property="og:type" content="website"><meta property="og:site_name" content="${S.name}"><meta property="og:locale" content="en_AE">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"><meta property="og:url" content="${at}">
 <meta property="og:image" content="${S.url}/assets/share/${picture}.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -403,7 +411,7 @@ ${listed ? `<link rel="canonical" href="${at}">\n<meta name="robots" content="in
 // One line that somebody in the control room wants every visitor to read. It goes by itself at the end of its last day.
 const notice = (d, now) => { const n = d.NOTICE, over = n.until && n.until < today(now), { rich, e } = tools(d); return !n.text || over ? '' : `<aside aria-label="Notice" class="notice"${n.until ? ` data-until="${n.until}T23:59:59+04:00"` : ''}${e('NOTICE')}>${rich(n.text)}${n.link ? ` <a href="${esc(n.link)}">Read more</a>` : ''}</aside>\n`; };
 const LINKS = [['Locations', '/locations/'], ['Prices', '/prices/'], ['What’s on', '/whats-on/'], ['Birthdays', '/birthdays/'], ['Membership', '/membership/'], ['Questions', '/questions/']];
-const header = (d, here, on) => `<header class="top" id="top">
+const header = (d, here, on, both) => `<header class="top" id="top">
   <a class="logo" href="/" aria-label="Orange Wheels, home"><img src="/assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
   <nav aria-label="Main">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
@@ -413,7 +421,7 @@ const header = (d, here, on) => `<header class="top" id="top">
       <a href="https://wa.me/${d.SITE.whatsapp}" class="menu-only">WhatsApp</a>
       <a href="tel:${d.SITE.dial}" class="menu-only">Call ${d.SITE.phoneShown}</a>
     </div>
-    <a class="btn line call" href="tel:${d.SITE.dial}"><i>Call </i><span>${d.SITE.phoneShown}</span></a>
+    ${both ? switcher(here) + '\n    ' : ''}<a class="btn line call" href="tel:${d.SITE.dial}"><i>Call </i><span>${d.SITE.phoneShown}</span></a>
     <a class="btn book" href="/birthdays/book/">Plan a party</a>
   </nav>
 </header>`;
@@ -428,7 +436,7 @@ const footer = (d, on) => { const S = d.SITE; return `<footer>
 </footer>`; };
 const footLinks = (d, on) => { const S = d.SITE; return `<nav aria-label="Pages">${[...LINKS, ...(on ? [['Play passes', '/passes/'], ['My passes', '/passes/my/']] : []), ['School visits', '/schools/']].map(([n, to]) => `<a href="${to}">${n}</a>`).join(' ')}</nav>
     <nav aria-label="Contact and social"><a href="/contact/">Contact</a> <a href="https://wa.me/${S.whatsapp}">WhatsApp</a> ${Object.entries(S.social).map(([n, to]) => `<a href="${to}">${n}</a>`).join(' ')}</nav>
-    <nav aria-label="More"><a href="/about/">About us</a> <a href="${S.careers}">Careers</a> <a href="/privacy/">Privacy</a> <a href="${termsLink(d)}">Terms</a> <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
+    <nav aria-label="More"><a href="/about/">About us</a> <a href="${S.careers}">Careers</a> <a href="/privacy/">Privacy</a> <a href="${termsLink(d)}">Terms</a> ${switcher('/')} <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
     <p class="small">© ${S.updated.slice(0, 4)} ${S.legal}. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>`; };
 const filter = d => { const cities = [...new Set(d.BRANCHES.map(b => b.city))], n = c => d.BRANCHES.filter(b => b.city === c).length, short = { 'Abu Dhabi': 'f-ad', Dubai: 'f-dxb', Sharjah: 'f-shj' }; return `<fieldset class="filter" id="filter" hidden>
     <legend class="sr">Show locations</legend>
@@ -453,8 +461,8 @@ export function home(d, html, { demo = false, now = new Date() } = {}) {
   const S = d.SITE, on = d.PASSES.on || demo, all = tokens(d), { e, rich, price, prices, faq, ticks, event } = tools(d), EVENTS = running(d, now);
   const about = `Indoor play for children from ${S.ages}, at ${all.areas} across ${all.places}. Walk through the rooms, find your nearest and plan a birthday.`;
   const made = {
-    head: `${head({ S, title: HOME.title(d), about, address: S.url + '/', listed: true, picture: 'front' })}
-<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': S.url + '/#website', url: S.url + '/', name: S.name, inLanguage: 'en', publisher: { '@id': S.url + '/#org' } }, org(S, d.BRANCHES), ...d.BRANCHES.map(b => place(d, b, now))] }).replace(/</g, '\\u003c')}</script>`,
+    head: `${head({ S, title: HOME.title(d), about, address: S.url + HERE(), at: '', listed: true, picture: 'front' })}
+${TURN}<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': S.url + '/#website', url: S.url + '/', name: S.name, inLanguage: ['en', 'ar'], publisher: { '@id': S.url + '/#org' } }, org(S, d.BRANCHES), ...d.BRANCHES.map(b => place(d, b, now))] }).replace(/</g, '\\u003c')}</script>`,
     'pass-link': on ? '<a href="/passes/">Play passes</a> <a href="/passes/my/" class="menu-only">My passes</a>' : '',
     demo: demo ? demoNote : '',
     notice: notice(d, now),
@@ -464,12 +472,12 @@ export function home(d, html, { demo = false, now = new Date() } = {}) {
     pass: on ? `<p class="acts pass-line"><a class="btn" href="/passes/">Buy a play pass</a> <span>Pay now, show the code at the desk and walk straight in.</span></p>` : '',
     events: EVENTS.length ? `<section class="band" id="whats-on" tabindex="-1"${e('EVENTS')}>\n  <h2>What’s on</h2>\n  <div class="two">\n${EVENTS.slice(0, 4).map(x => event(x)).join('\n')}\n  </div>\n  <p><a class="more" href="/whats-on/">Everything that is on</a></p>\n</section>` : '',
     'events-link': EVENTS.length ? '<a href="#whats-on">What’s on</a>' : '',
-    includes: ticks('PARTY/includes', d.PARTY.includes), themes: `<p class="themes">${d.PARTY.themes.map(t => esc(t.name)).join(', ')}</p>`,
+    includes: ticks('PARTY/includes', d.PARTY.includes), themes: `<p class="themes">${d.PARTY.themes.map(t => esc(t.name)).join(lang === 'en' ? ', ' : '، ')}</p>`,
     extras: prices(d.PARTY.extras, 'PARTY/extras').replace('class="prices"', 'class="extras"'),
     club: `<p class="price"><strong>${price('MEMBERSHIP/price', d.MEMBERSHIP.price)}</strong> <span>a month, for one child</span></p>\n    ${ticks('MEMBERSHIP/gives', d.MEMBERSHIP.gives)}`,
     faq: faq(d.FAQ.filter(f => f.home), true), foot: footLinks(d, on), dock: dock(d, on),
   };
-  html = html.replace(/(<span data-e="WORDS\/home-line">)[^.]*\./, (_, a) => `${a}${all.Areas} across ${all.places}.`); // As many as there are now.
+  html = html.replace(/(<span data-e="WORDS\/home-line">)[^.]*\./, (_, a) => `${a}${said(`${all.Areas} across ${all.places}`)}.`); // As many as there are now.
   for (const [name, text] of Object.entries(made)) {
     const from = `<!-- made: ${name} -->`, a = html.indexOf(from), b = html.indexOf('<!-- /made -->', a);
     if (a < 0 || b < 0) throw new Error(`The home page has no place for "${name}"`);

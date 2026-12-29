@@ -41,7 +41,7 @@ html:not(.film-on) .film-only { display: none !important; }
 .btn.dark { background: var(--ink); color: var(--paper); }
 .btn.dark:hover { background: #1d4f3d; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; }
-.skip { position: fixed; z-index: 30; top: 10px; left: 10px; padding: 12px 20px; border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 800; transform: translateY(-80px); }
+.skip { position: fixed; z-index: 30; top: 10px; inset-inline-start: 10px; padding: 12px 20px; border-radius: 99px; background: var(--paper); color: var(--ink); font-weight: 800; transform: translateY(-80px); }
 .skip:focus { transform: none; }
 
 /* ---- Top bar */
@@ -154,7 +154,7 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 .places > header { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px 5vw; align-items: end; }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 34px 0 0; padding: 0; }
 .filter span { display: flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 99px; box-shadow: inset 0 0 0 2px rgb(18 55 42 / .28); font-weight: 800; cursor: pointer; }
-.filter i { margin-left: 8px; font-style: normal; font-weight: 700; opacity: .72; }
+.filter i { margin-inline-start: 8px; font-style: normal; font-weight: 700; opacity: .72; }
 .filter span:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .filter input { position: absolute; opacity: 0; pointer-events: none; }
 .filter input:checked + span { background: var(--ink); color: var(--paper); box-shadow: none; }
@@ -171,14 +171,14 @@ html:not(.film-on) .top nav a, html:not(.film-on) .top nav button { text-shadow:
 .list .week p { padding: 0; }
 .list .now { grid-column: 3; grid-row: 1 / 3; font-weight: 800; }
 .list .now.open { color: var(--leaf); }
-.list .now.open::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: currentColor; }
+.list .now.open::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 9px; border-radius: 50%; background: currentColor; }
 .list .go { grid-column: 4; grid-row: 1 / 3; }
 .go, .more, .link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; }
 .go:hover, .more:hover, .link:hover { text-decoration-color: var(--orange); }
 .none { padding: 26px 0; }
 
 /* ---- Links that go to the other website */
-main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' / ' (opens orangewheels.com)'; margin-left: 6px; }
+main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' / ' (opens orangewheels.com)'; margin-inline-start: 6px; }
 
 /* ---- Two ways to visit */
 .visit { padding: 0 var(--gutter) clamp(64px, 9vw, 120px); }
@@ -205,8 +205,8 @@ main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' /
 .party-band > img { width: 100%; height: 100%; object-fit: cover; object-position: 62% 50%; }
 .party-band .inner, .club .inner { padding: clamp(56px, 7vw, 110px) var(--gutter) clamp(56px, 7vw, 110px) clamp(24px, 5vw, 84px); }
 .ticks { display: grid; gap: 9px; margin: 18px 0 0; }
-.ticks li { position: relative; padding-left: 32px; }
-.ticks li::before { content: ''; position: absolute; left: 0; top: .24em; width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--yellow) 0 11%, transparent 0 12.5%, var(--yellow) 0 23.5%, transparent 0 25%, var(--yellow) 0 36%, transparent 0 37.5%, var(--yellow) 0 48.5%, transparent 0 50%, var(--yellow) 0 61%, transparent 0 62.5%, var(--yellow) 0 73.5%, transparent 0 75%, var(--yellow) 0 86%, transparent 0 87.5%, var(--yellow) 0 98.5%, transparent 0); box-shadow: 0 0 0 2px var(--orange); }
+.ticks li { position: relative; padding-inline-start: 32px; }
+.ticks li::before { content: ''; position: absolute; inset-inline-start: 0; top: .24em; width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--yellow) 0 11%, transparent 0 12.5%, var(--yellow) 0 23.5%, transparent 0 25%, var(--yellow) 0 36%, transparent 0 37.5%, var(--yellow) 0 48.5%, transparent 0 50%, var(--yellow) 0 61%, transparent 0 62.5%, var(--yellow) 0 73.5%, transparent 0 75%, var(--yellow) 0 86%, transparent 0 87.5%, var(--yellow) 0 98.5%, transparent 0); box-shadow: 0 0 0 2px var(--orange); }
 .party-band h2 + p { margin-top: 14px; }
 .party-band .btn { padding-inline: 18px; border-radius: 28px; font-size: 16px; line-height: 1.25; white-space: normal; text-align: center; text-wrap: balance; }
 .party-band h3 { margin-top: 38px; }
@@ -219,7 +219,7 @@ main a[href*='//orangewheels.com']::after { content: '\2197'; content: '\2197' /
 
 /* ---- Orange Club */
 .club { display: grid; grid-template-columns: 1fr 1fr; background: var(--orange); color: #1f0f02; }
-.club .inner { padding-left: var(--gutter); padding-right: clamp(24px, 5vw, 84px); }
+.club .inner { padding-inline: var(--gutter) clamp(24px, 5vw, 84px); }
 .club > img { width: 100%; height: 100%; object-fit: cover; }
 .price { margin-top: 12px; font-size: 20px; font-weight: 700; }
 .price span { white-space: nowrap; }
@@ -234,7 +234,7 @@ details { border-bottom: 1px solid rgb(18 55 42 / .22); }
 details:first-child { border-top: 2px solid var(--ink); }
 summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; font: 600 20px/1.2 var(--display); cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: ''; flex: none; width: 13px; height: 13px; margin-right: 4px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .2s; }
+summary::after { content: ''; flex: none; width: 13px; height: 13px; margin-inline-end: 4px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .2s; }
 details[open] summary::after { transform: rotate(-135deg); }
 details p { padding: 0 40px 22px 0; max-width: 38em; }
 
@@ -255,14 +255,14 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
   #more { display: inline-flex !important; }
   .menu-only { display: flex !important; }
   #more::after { content: ''; width: 9px; height: 9px; margin-top: -4px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-  .links { position: absolute; top: calc(100% + 6px); right: var(--gutter); display: none; width: min(290px, 100vw - 2 * var(--gutter)); max-height: calc(100vh - 84px); max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px rgb(0 0 0 / .45); }
+  .links { position: absolute; top: calc(100% + 6px); inset-inline-end: var(--gutter); display: none; width: min(290px, 100vw - 2 * var(--gutter)); max-height: calc(100vh - 84px); max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 18px 50px rgb(0 0 0 / .45); }
   .links.open { display: grid; gap: 0; }
   .top nav .links a, .top nav .links button { min-height: 52px; padding: 0 16px; border-radius: 12px; font-size: 18px; text-shadow: none; }
   .top nav .links a:hover, .top nav .links button:hover { background: var(--cream); text-decoration: none; }
 }
 @media (max-width: 1080px) {
   .list li { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
-  .list .now { grid-column: 3; grid-row: 1; justify-self: end; text-align: right; }
+  .list .now { grid-column: 3; grid-row: 1; justify-self: end; text-align: end; }
   .list .go { grid-column: 3; grid-row: 2; justify-self: end; }
 }
 @media (max-width: 860px) {
@@ -306,11 +306,11 @@ footer > img { width: 100%; aspect-ratio: 21 / 9; max-height: 70vh; object-fit: 
   @media (max-width: 389px) { .words .acts { gap: 8px; } .words .acts .btn { padding-inline: 13px; font-size: 15px; } }
   .list li { grid-template-columns: minmax(0, 1fr) auto; }
   .list .where { grid-column: 1 / -1; grid-row: 2; }
-  .list .now { grid-column: 1 / -1; grid-row: 3; justify-self: start; text-align: left; }
+  .list .now { grid-column: 1 / -1; grid-row: 3; justify-self: start; text-align: start; }
   .places { padding-top: 40px; }
   .filter { gap: 7px; margin-top: 22px; }
   .filter span { min-height: 44px; padding: 0 13px; font-size: 15px; }
-  .filter i { margin-left: 6px; }
+  .filter i { margin-inline-start: 6px; }
   .list li { gap: 1px 16px; padding: 14px 0 2px; }
   .emirate { margin-top: 30px; }
   .list h4 { font-size: 23px; }
@@ -400,4 +400,16 @@ body:not(.inner-page) .notice { position: absolute; top: 72px; left: 50%; width:
 .list :is(h3, h4), .emirate > :is(h2, h3) { font-family: var(--display); }
 @media (max-width: 760px) { html { scroll-padding-bottom: 84px; } } /* What has the focus is never behind the bar at the bottom. */
 .film-on body:not(.inner-page):has(.notice) .top:not(.solid) ~ .consent, .film-on body:not(.inner-page):has(.notice) .consent:has(~ .top:not(.solid)) { top: 150px; }
-.top nav .book { margin-left: 8px; }
+.top nav .book { margin-inline-start: 8px; }
+
+/* ---- Two languages. The Arabic letters are only fetched on Arabic pages; elsewhere the phone's own will do. */
+@font-face { font-family: Baloo; src: url(../assets/fonts/baloo-arabic.woff2) format('woff2'); font-weight: 400 800; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+:lang(ar) { --display: Fredoka, Baloo, 'Geeza Pro', Tahoma, sans-serif; }
+html:lang(en) :lang(ar) { font-family: system-ui, 'Geeza Pro', Tahoma, sans-serif; letter-spacing: 0; }
+.lang { white-space: nowrap; }
+html:lang(ar) body { font-family: Nunito, Baloo, 'Geeza Pro', Tahoma, sans-serif; line-height: 1.6; }
+html:lang(ar) :is(h1, h2, h3, h4, .btn, summary, .price, strong, legend, label) { letter-spacing: 0; } html:lang(ar) :is(h1, h2, h3) { line-height: 1.3; }
+html:lang(ar) :is(input, select, textarea, button) { font-family: inherit; } html:lang(ar) .btn { font-family: Nunito, Baloo, sans-serif; }
+/* In the walk every text stands where the picture leaves room for it, in both languages. Only its lines run from right to left. */
+[dir='rtl'] .film .screen, [dir='rtl'] .map { direction: ltr; } [dir='rtl'] :is(.film .words, .film .load, #here, .name, #stop) { direction: rtl; }
+[dir='rtl'] summary::after { margin-inline: 0 4px; } [dir='rtl'] input[dir='ltr'] { text-align: right; }

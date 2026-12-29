@@ -1,11 +1,12 @@
 // What the forms have in common: plus and minus, saying what is wrong and where, and keeping what was typed.
 import { mostlyLatin } from './ruleset.js';
+import { t } from './say.js';
 
 export const $ = id => document.getElementById(id);
-export const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false)); return e; };
+export const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (let [k, v] of Object.entries(props)) { if (/^(aria-label|placeholder|title|textContent)$/.test(k)) v = t(v); if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false).map(t)); return e; }; // What it says is said in the language of the page.
 
 // Said by screen readers, and seen by nobody.
-let voice; export const aloud = words => { voice ??= document.body.appendChild(el('p', { className: 'sr', role: 'status' })); voice.textContent = ''; setTimeout(() => { voice.textContent = words; }, 60); };
+let voice; export const aloud = words => { voice ??= document.body.appendChild(el('p', { className: 'sr', role: 'status' })); voice.textContent = ''; setTimeout(() => { voice.textContent = t(words); }, 60); };
 // The number in a field, or NaN when it is not a whole one. It is never changed behind anyone's back.
 export const num = id => { const t = mostlyLatin((typeof id === 'string' ? $(id) : id).value).trim(); return t === '' ? 0 : /^\d+$/.test(t) ? Number(t) : NaN; };
 export function steppers(form, changed) {
@@ -26,7 +27,7 @@ export function tell(form, errors, within, go = true) {
   for (const f of form.querySelectorAll('[data-field]')) {
     if (within && !within.contains(f)) continue;
     const words = errors[f.dataset.field], p = $(f.dataset.field + '-wrong');
-    f.classList.toggle('bad', Boolean(words)); if (p) { p.textContent = words ?? ''; p.hidden = !words; }
+    f.classList.toggle('bad', Boolean(words)); if (p) { p.textContent = t(words ?? ''); p.hidden = !words; }
     for (const i of f.querySelectorAll('input:not([type=radio]), select, textarea')) if (i.closest('[data-field]') === f) { if (words) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid'); }
     if (words) first ??= f;
   }
@@ -39,8 +40,8 @@ export function tell(form, errors, within, go = true) {
   return !first;
 }
 // Fills a box again. What is false or missing is left out.
-export const fill = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false && k !== 0));
-export const failed = words => { const p = $('failed'); p.replaceChildren(words ?? ''); p.hidden = !words; if (words) p.scrollIntoView({ block: 'nearest' }); };
+export const fill = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false && k !== 0).map(t));
+export const failed = words => { const p = $('failed'); p.replaceChildren(t(words ?? '')); p.hidden = !words; if (words) p.scrollIntoView({ block: 'nearest' }); };
 export const chips = (name, list, picked) => list.map(o => el('label', {}, el('input', { type: 'radio', name, value: o.id, checked: o.id === picked }), el('span', {}, o.name, o.hours ? el('small', {}, o.hours) : null)));
 
 // Kept for this visit (keep), or on this phone until it is cleared (lasting). A browser may allow neither.
@@ -50,5 +51,5 @@ export const keep = store('sessionStorage'), lasting = store('localStorage');
 export const myBranch = id => lasting('ow-branch', id);
 export const again = () => /reload|back/.test(performance.getEntriesByType?.('navigation')[0]?.type); // The page was here before: a link in its address has been followed already.
 export const mark = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
-export const busy = (button, on, words) => { if (on) { button.dataset.words ??= button.textContent; button.textContent = words; } else if (button.dataset.words) { button.textContent = button.dataset.words; delete button.dataset.words; } if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled'); };
+export const busy = (button, on, words) => { if (on) { button.dataset.words ??= button.textContent; button.textContent = t(words); } else if (button.dataset.words) { button.textContent = button.dataset.words; delete button.dataset.words; } if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled'); };
 export const isBusy = button => button.getAttribute('aria-disabled') === 'true';

@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, created INTEGER NOT NULL, status TEXT NOT NULL, -- pending, paid, refunded, expired
   branch TEXT NOT NULL, day TEXT NOT NULL, part TEXT NOT NULL, items TEXT NOT NULL,
   children INTEGER NOT NULL, babies INTEGER NOT NULL, adults INTEGER NOT NULL, total INTEGER NOT NULL,
-  name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', mobile TEXT NOT NULL DEFAULT '', news INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL, -- who paid: known once they have
+  name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', mobile TEXT NOT NULL DEFAULT '', news INTEGER NOT NULL DEFAULT 0, lang TEXT NOT NULL DEFAULT 'en', source TEXT NOT NULL, -- who paid: known once they have
   provider TEXT NOT NULL, session TEXT, payment TEXT, paid INTEGER, back INTEGER NOT NULL DEFAULT 0, -- back: how much of it was refunded
   odd TEXT, find TEXT NOT NULL DEFAULT '', -- odd: money came, but not what was due. find: name, email and number, made easy to search
   in_children INTEGER NOT NULL DEFAULT 0, in_babies INTEGER NOT NULL DEFAULT 0, in_adults INTEGER NOT NULL DEFAULT 0

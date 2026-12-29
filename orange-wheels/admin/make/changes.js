@@ -21,7 +21,20 @@ export function changes(a, b, path = []) {
   return [{ path, from: a, to: b }];
 }
 // Without the ones that only repeat another: something new has a place, and that is not news.
-export const worthSaying = list => list.filter(c => c.path.at(-1) !== '*order' || !list.some(o => o.path[0] === c.path[0] && o.path.length === c.path.length && o.from === undefined && o.to !== undefined));
+export const worthSaying = list => list.filter(c => c.path[0] !== 'STALE' && ( c.path.at(-1) !== '*order' || !list.some(o => o.path[0] === c.path[0] && o.path.length === c.path.length && o.from === undefined && o.to !== undefined)));
+// The Arabic texts that still say the old thing: their English has changed, and they have not. Gives { address: since when }.
+export function stale(before, after, list = changes({ ...before, SITE: 0, STALE: 0 }, { ...after, SITE: 0, STALE: 0 })) {
+  const out = { ...before.STALE };
+  for (const { path, from, to } of list) { const k = path.join('/'); if (path[0] !== 'AR' && from !== undefined && to !== undefined && after.AR?.[k]) out[k] = Date.now(); }
+  for (const { path } of list) if (path[0] === 'AR') delete out[path[1]];
+  return Object.fromEntries(Object.entries(out).filter(([k]) => after.AR?.[k]));
+}
+// What is shown in English on the Arabic website, because nobody has written it in Arabic yet.
+export const lacking = d => [...d.EVENTS.filter(e => !e.hidden && !d.AR?.[`EVENTS/${e.id}/name`]).map(e => ({ path: `EVENTS/${e.id}`, name: e.name })), ...d.FAQ.filter(f => !d.AR?.[`FAQ/${f.id}/q`]).map(f => ({ path: `FAQ/${f.id}`, name: f.q })), ...d.BRANCHES.filter(b => !d.AR?.[`BRANCHES/${b.id}/name`]).map(b => ({ path: `BRANCHES/${b.id}`, name: b.name })), ...(d.NOTICE.text && !d.AR?.['NOTICE/text'] ? [{ path: 'NOTICE', name: d.NOTICE.text }] : [])];
+// The Arabic texts whose English has changed since, unless somebody has looked at them. right: { address: when }.
+export const outdated = (d, right = {}) => Object.entries(d.STALE ?? {}).filter(([k, at]) => !(right[k] > at)).map(([k]) => k);
+// What an address such as FAQ/ages/a or PARTY/themes/sea/name belongs to.
+export const thing = (d, address) => { const [area, id, field] = address.split('/'), l = area === 'PARTY' ? d.PARTY[id] : d[area]; return Array.isArray(l) ? at(l, area === 'PARTY' ? field : id) : undefined; };
 // Puts them onto another version. Gives that version, changed.
 export function apply(onto, list) {
   const c = structuredClone(onto);
@@ -41,6 +54,8 @@ export const GROUP = { PLAY: 'Stay N Play: ', DROP: 'Drop N Shop: ' }; // Both h
 const TAGS = { gtm: 'Google Tag Manager', ga4: 'Google Analytics', ads: 'Google Ads', meta: 'Meta', tiktok: 'TikTok', snap: 'Snapchat' };
 // { what: "Two hours", from: "AED 125", to: "AED 130", price: true }
 export function say({ path, from, to }, before, after) {
+  if (path[0] === 'AR') { const area = path[1].split('/')[0], x = thing(after, path[1]), one = v => short(Array.isArray(v) ? v.join('، ') : v); return { what: `In Arabic: ${x?.name || x?.q || { WORDS: 'a text', MEMBERSHIP: 'what the club gives', PARTY: 'in every party', NOTICE: 'the line on every page', PICTURES: 'a picture' }[area] || 'a text'}`, from: from === undefined ? '' : one(from), to: to === undefined ? 'as it was at first' : one(to) }; }
+  if (path[0] === 'STALE') return { what: 'Arabic', from: '', to: 'looked at' };
   const [area, id, field] = path, find = k => at(after[area] ?? [], k) ?? at(before[area] ?? [], k), yes = v => (v ? 'on' : 'off');
   if (area === 'BRANCHES') {
     if (id === '*order') return { what: 'Branches', from: '', to: 'in a new order' };

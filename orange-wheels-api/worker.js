@@ -1,6 +1,7 @@
 // The server behind the website: birthday requests, play passes, sign-in with a code, the desk where passes are scanned,
 // and the control room. A Cloudflare Worker with a D1 database; see README.md for the settings it needs.
 import { today, sayDay } from '../orange-wheels/js/hours.js';
+import { within } from '../orange-wheels/js/say.js';
 import { email as asEmail, plainly, mostlyLatin } from '../orange-wheels/js/ruleset.js';
 import { provider } from './pay.js';
 import { hmac, same, code, digits } from './safe.js';
@@ -16,6 +17,8 @@ const isKey = k => typeof k === 'string' && /^[\w-]{8,60}$/.test(k); // The brow
 
 // ---- passes
 const seal = async (env, id) => `${id}.${(await hmac(env.SECRET, 'pass ' + id)).slice(0, 16)}`;
+// The pass shop, in the language it was bought in.
+const shopOf = (env, o) => `${env.SITE}${o.lang === 'ar' ? '/ar' : ''}/passes/`;
 // What the advert platforms get to see instead of the number of the pass, which the desk would accept.
 const refOf = async (env, id) => (await hmac(env.SECRET, 'ref ' + id)).replace(/[^\w]/g, '').slice(0, 12);
 const order = (env, id) => env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(String(id ?? '')).first();
@@ -32,10 +35,10 @@ async function opened(env, token) {
 async function settle(env, ctx, o, got) {
   if (got.odd) { if ((await env.DB.prepare('UPDATE orders SET odd = ? WHERE id = ? AND odd IS NULL').bind(got.odd, o.id).run()).meta.changes) await tell(env, ctx, 'pay.odd', { id: o.id, what: got.odd, branch: o.branch, day: o.day }); return false; }
   // Only the first one to get here counts: the visitor coming back and the provider's message often arrive together.
-  const { rules } = await live(env), pass = await view(env, { ...o, ...got, status: 'paid' });
+  const { names } = await live(env), pass = await view(env, { ...o, ...got, status: 'paid' });
   await env.DB.batch([
     env.DB.prepare("UPDATE orders SET status = 'paid', paid = ?, payment = ?, name = ?, email = ?, mobile = ?, find = ? WHERE id = ? AND status IN ('pending', 'expired')").bind(Date.now(), got.payment, got.name, got.email, got.mobile, plainly(`${got.name} ${got.email} ${got.mobile}`), o.id),
-    news(env, 'paid ' + o.id, 'pass.paid', { ...pass, name: got.name, branchName: rules.branch(o.branch)?.name ?? o.branch, dayName: sayDay(o.day), email: got.email, mobile: got.mobile, currency: 'AED', source: JSON.parse(o.source), payment: got.payment, link: `${env.SITE}/passes/my/#${pass.token}` }, "EXISTS (SELECT 1 FROM orders WHERE id = ?5 AND status = 'paid')", o.id),
+    news(env, 'paid ' + o.id, 'pass.paid', { ...pass, name: got.name, language: o.lang, branchName: names[o.lang].branch(o.branch)?.name ?? o.branch, dayName: within(o.lang, () => sayDay(o.day)), email: got.email, mobile: got.mobile, currency: 'AED', source: JSON.parse(o.source), payment: got.payment, link: `${shopOf(env, o)}my/#${pass.token}` }, "EXISTS (SELECT 1 FROM orders WHERE id = ?5 AND status = 'paid')", o.id),
   ]);
   ctx.waitUntil(deliver(env));
   return true;
@@ -106,23 +109,23 @@ const routes = {
   },
 
   'POST /api/orders': async (request, env) => {
-    const { rules, content } = await live(env), pay = (content.PASSES.on || env.PAY === 'test') && provider(env) || refuse(503, 'Passes are not on sale online yet.');
+    const { rules, names, content } = await live(env), pay = (content.PASSES.on || env.PAY === 'test') && provider(env) || refuse(503, 'Passes are not on sale online yet.');
     const body = await read(request, env);
     await limit(env, 'order ' + await visitor(request, env), 120, HOUR);
     const { errors, clean: c } = rules.checkPass(body);
     if (Object.keys(errors).length) refuse(422, 'Something is missing.', { errors });
-    const o = { id: 'OW-' + code(), created: Date.now(), status: 'pending', branch: c.branch, day: c.day, part: c.part, items: JSON.stringify(c.items), children: c.children, babies: c.babies, adults: c.adults, total: c.total * 100, source: JSON.stringify(c.source), provider: env.PAY };
+    const o = { id: 'OW-' + code(), created: Date.now(), status: 'pending', branch: c.branch, day: c.day, part: c.part, items: JSON.stringify(c.items), children: c.children, babies: c.babies, adults: c.adults, total: c.total * 100, lang: body.lang === 'ar' ? 'ar' : 'en', source: JSON.stringify(c.source), provider: env.PAY };
     await env.DB.prepare(`INSERT INTO orders (${Object.keys(o).join(', ')}) VALUES (${Object.keys(o).map(() => '?').join(', ')})`).bind(...Object.values(o)).run();
-    const { url, session: s } = await pay.start(o, rules);
+    const { url, session: s } = await within(o.lang, () => pay.start(o, names[o.lang])); // The payment page names things in their language.
     await env.DB.prepare('UPDATE orders SET session = ? WHERE id = ?').bind(s, o.id).run();
     return reply({ id: o.id, total: c.total, pay: url }, 201, { 'set-cookie': bake('buy', `${o.id}.${(await hmac(env.SECRET, 'buy ' + o.id)).slice(0, 24)}`, 3 * HOUR) }); // This browser is the one that buys it.
   },
   // The visitor comes back from paying. We ask the provider: the address alone proves nothing.
   'GET /api/pay/back': async (request, env, ctx) => {
     const o = await order(env, new URL(request.url).searchParams.get('order'));
-    if (!o) return go(`${env.SITE}/passes/`);
-    if (!(await settled(env, ctx, o).catch(err => { console.error(err); return false; }))) return go(`${env.SITE}/passes/#waiting-${o.id}`);
-    return go(`${env.SITE}/passes/my/#paid`);
+    if (!o) return go(`${env.SITE}/passes/`); const passes = shopOf(env, o);
+    if (!(await settled(env, ctx, o).catch(err => { console.error(err); return false; }))) return go(`${passes}#waiting-${o.id}`);
+    return go(`${passes}my/#paid`);
   },
   // The pass opens in the browser that bought it. Anywhere else it is in the email, and in "My passes". Its key is in no address on the way.
   'POST /api/pass/paid': async (request, env) => {
@@ -160,7 +163,7 @@ const routes = {
 
   // ---- my passes: an email address and a code sent to it. No password to make up or forget.
   'POST /api/code': async (request, env, ctx) => {
-    const to = asEmail((await read(request, env)).email) ?? refuse(422, 'That email address does not look right.', { errors: { email: 'That email address does not look right.' } });
+    const body = await read(request, env), to = asEmail(body.email) ?? refuse(422, 'That email address does not look right.', { errors: { email: 'That email address does not look right.' } });
     await limit(env, 'code from ' + await visitor(request, env), 60, HOUR);
     // Somebody else asking for her codes must not keep a parent out.
     await limit(env, `code to ${to} from ${await visitor(request, env)}`, 5, HOUR); await limit(env, 'code to ' + to, 25, HOUR);
@@ -168,7 +171,7 @@ const routes = {
     if (await env.DB.prepare("SELECT 1 FROM orders WHERE email = ? AND status IN ('paid', 'refunded') LIMIT 1").bind(to).first()) {
       const number = digits();
       await env.DB.prepare('INSERT INTO codes (email, hash, ends, tries) VALUES (?1, ?2, ?3, 0) ON CONFLICT (email) DO UPDATE SET hash = ?2, ends = ?3, tries = 0').bind(to, await hmac(env.SECRET, `code ${to} ${number}`), Date.now() + 10 * MINUTE).run();
-      await tell(env, ctx, 'code', { email: to, code: number });
+      await tell(env, ctx, 'code', { email: to, code: number, language: body.lang === 'ar' ? 'ar' : 'en' });
     }
     return reply({ ok: true });
   },

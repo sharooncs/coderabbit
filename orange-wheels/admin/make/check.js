@@ -5,6 +5,7 @@ import { tokens } from './pages.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{1,40}$/, DAY_HOURS = /^(\d{1,2}(\.5)?)-(\d{1,2}(\.5)?)$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/, PICTURE = /^live\/[\w-]{8,40}$/;
 export const TAG = { gtm: /^GTM-[A-Z0-9]{4,12}$/, ga4: /^G-[A-Z0-9]{6,14}$/, ads: /^AW-\d{6,14}(\/[\w-]{6,40})?$/, meta: /^\d{8,20}$/, tiktok: /^[A-Z0-9]{12,30}$/, snap: /^[0-9a-f-]{36}$/ };
+const ARABIC = /^(BRANCHES\/[a-z0-9-]+\/(name|where|tips|note)|(PLAY|DROP|WORKSHOP)\/[a-z0-9-]+\/name|MEMBERSHIP\/gives|PARTY\/(includes|packages\/[a-z]+\/(name|line)|(themes|extras)\/[a-z]+\/name)|EVENTS\/[a-z0-9-]+\/(name|text|days|act)|ROOMS\/[a-z0-9-]+\/(name|text)|FAQ\/[a-z0-9-]+\/[qa]|NOTICE\/text|WORDS\/[a-z][a-z0-9-]{1,40}|PICTURES\/[a-z][a-z0-9-]{1,50}\/alt)$/;
 const okHours = h => { const m = DAY_HOURS.exec(h); return Boolean(m) && Number(m[3]) > Number(m[1]) && Number(m[3]) <= 30 && Number(m[1]) < 24; };
 
 // Gives { errors: { path: what to do }, clean }. was: the content before, for what cannot be changed here.
@@ -39,6 +40,7 @@ export function checkContent(c, was) {
   ids('EVENTS', EVENTS);
   const FAQ = list('FAQ', c.FAQ, 60).map(f => { const p = `FAQ/${f?.id}`; if (!['visit', 'pass', 'party'].includes(f?.about)) bad(p, 'Choose where it belongs.'); return { id: f?.id, about: f?.about, ...(f?.home === true && { home: true }), q: text(p, f?.q, 140, 'Write the question.'), a: text(p, f?.a, 900, 'Write the answer.') }; });
   ids('FAQ', FAQ);
+  const lives = k => { const [area, id] = k.split('/'), l = { BRANCHES, EVENTS, FAQ }[area]; return !l || l.some(x => x.id === id); }; // The Arabic of something that is gone goes too.
   const N = w('NOTICE'), until = N.until && real(N.until) ? N.until : ''; if (N.text && !until) bad('NOTICE', 'Say until which day it is shown.');
   const clean = {
     SITE: { ...was.SITE }, // The name, the phone number and the address of the website are not for changing on a Tuesday afternoon.
@@ -53,6 +55,8 @@ export function checkContent(c, was) {
     ROOMS: (same('ROOMS', list('ROOMS', c.ROOMS, 20), was.ROOMS), was.ROOMS.map((o, i) => ({ id: o.id, name: text(`ROOMS/${o.id}`, c.ROOMS?.[i]?.name, 40, true), text: text(`ROOMS/${o.id}`, c.ROOMS?.[i]?.text, 300, true) }))),
     FAQ, PASSES: { on: w('PASSES').on === true, ahead: was.PASSES.ahead, most: was.PASSES.most },
     WORDS: Object.fromEntries(Object.entries(w('WORDS')).filter(([k]) => /^[a-z][a-z0-9-]{1,40}$/.test(k)).slice(0, 200).map(([k, v]) => [k, text(`WORDS/${k}`, v, k === 'terms' ? 80000 : 600)]).filter(([, v]) => v)),
+    AR: Object.fromEntries(Object.entries(w('AR')).filter(([k]) => ARABIC.test(k) && lives(k)).slice(0, 900).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 16).map(x => text(`AR/${k}`, x, 160, true)) : text(`AR/${k}`, v, /terms$/.test(k) ? 80000 : 900)]).filter(([, v]) => v.length)),
+    STALE: Object.fromEntries(Object.entries(w('STALE')).filter(([k, v]) => ARABIC.test(k) && Object.hasOwn(w('AR'), k) && Number.isFinite(v)).slice(0, 900)), // Arabic texts whose English has changed since.
     PICTURES: Object.fromEntries(Object.entries(w('PICTURES')).filter(([k, v]) => /^[a-z][a-z0-9-]{1,50}$/.test(k) && PICTURE.test(v?.src ?? '')).slice(0, 100).map(([k, v]) => [k, { src: v.src, alt: text(`PICTURES/${k}`, v.alt, 300) }])),
     TAGS: Object.fromEntries(Object.keys(TAG).map(k => { const t = String(w('TAGS')[k] ?? '').trim(); if (t && !TAG[k].test(t)) bad(`TAGS/${k}`, 'That does not look right. Copy it again.'); return [k, t]; })),
   };

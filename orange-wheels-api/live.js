@@ -5,9 +5,10 @@ import { CONTENT, MOVED } from '../orange-wheels/admin/make/content.js';
 import { files, facts } from '../orange-wheels/admin/make/files.js';
 import { STAMP, HEADERS } from '../orange-wheels/admin/make/stamp.js';
 import { ruleset } from '../orange-wheels/js/ruleset.js';
+import { arabic } from '../orange-wheels/admin/make/arabic.js';
 
 const held = new WeakMap(); // by database, so that tests with several servers do not mix
-const wrap = (n, content) => ({ n, content, rules: ruleset(facts(content)), seen: Date.now() });
+const wrap = (n, content) => ({ n, content, rules: ruleset(facts(content)), names: { en: ruleset(facts(content)), ar: ruleset(facts(arabic(content))) }, seen: Date.now() });
 // The content and the rules that go with it. Bookings always ask for the newest; a page may be ten seconds behind.
 export async function live(env, relaxed) {
   const h = held.get(env.DB); // What this server has seen last.

@@ -8,6 +8,9 @@ export function menu() {
   nav.addEventListener('focusout', e => { if (e.relatedTarget && !nav.contains(e.relatedTarget)) open(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && links.classList.contains('open')) { open(false); more.focus(); } });
 
+  // Whoever changes the language keeps it. Until then it follows the phone.
+  for (const a of document.querySelectorAll('[data-lang]')) a.addEventListener('click', () => { try { localStorage.setItem('ow-lang', a.dataset.lang); } catch { /* not allowed here */ } });
+
   // The part that crosses a line a little above the middle of the window is the one being read.
   const line = new IntersectionObserver(parts => {
     for (const { target, isIntersecting } of parts) for (const a of nav.querySelectorAll(`a[href="#${target.id}"]`)) if (isIntersecting) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');

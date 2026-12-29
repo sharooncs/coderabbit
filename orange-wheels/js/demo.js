@@ -68,14 +68,14 @@ export async function answer(method, path, body = {}) {
     case 'POST /admin/login': s.admin = true; save(furnish(s)); return ME;
     case 'POST /admin/logout': delete s.admin; save(s); return { ok: true };
     case 'GET /admin/me': return { ...ME, points: s.deeds.filter(d => d.who === 'me' && d.at > Date.now() - 7 * DAY).reduce((n, d) => n + d.points, 0) };
-    case 'GET /admin/content': return { n: s.n ?? 0, content: s.content ?? shop((await import('../admin/make/content.js')).CONTENT) };
+    case 'GET /admin/content': return { right: Object.fromEntries(s.deeds.filter(d => d.kind === 'checked' && d.ref.startsWith('ar:')).map(d => [d.ref.slice(3), d.at])), n: s.n ?? 0, content: s.content ?? shop((await import('../admin/make/content.js')).CONTENT) };
     case 'POST /admin/publish': case 'POST /admin/restore': {
-      const { CONTENT } = await import('../admin/make/content.js'), { checkContent } = await import('../admin/make/check.js'), { changes, say, seen, worthSaying } = await import('../admin/make/changes.js'), now = s.content ?? shop(CONTENT);
+      const { CONTENT } = await import('../admin/make/content.js'), { checkContent } = await import('../admin/make/check.js'), { changes, say, seen, worthSaying, stale } = await import('../admin/make/changes.js'), now = s.content ?? shop(CONTENT);
       const wish = route.endsWith('restore') ? (body.n ? s.versions.find(v => v.n === body.n)?.content : CONTENT) : body.content, { errors, clean } = checkContent(wish, { ...CONTENT, SITE: now.SITE });
       if (Object.keys(errors).length) no(422, 'Something needs another look.', { errors });
-      const list = worthSaying(changes({ ...now, SITE: 0 }, { ...clean, SITE: 0 })).map(x => say(x, now, clean)); if (!list.length) no(422, 'Nothing has changed.');
+      const list = worthSaying(changes({ ...now, SITE: 0, STALE: 0 }, { ...clean, SITE: 0, STALE: 0 })).map(x => say(x, now, clean)); if (!list.length) no(422, 'Nothing has changed.');
       if (route.endsWith('restore')) list.unshift({ what: body.n ? `Back to version ${body.n}` : 'Back to the start', from: '', to: '' });
-      s.n = (s.n ?? 0) + 1; s.content = clean; (s.versions ??= []).unshift({ n: s.n, at: Date.now(), who: 'Sara Haddad', changes: list, content: clean }); s.versions.length = Math.min(s.versions.length, 20); deed(s, 'published', s.n); for (const r of seen(changes({ ...now, SITE: 0 }, { ...clean, SITE: 0 }))) s.deeds.push({ at: Date.now(), who: 'me', name: 'Sara Haddad', kind: 'checked', ref: r, points: 0 }); save(s);
+      clean.STALE = stale(now, clean); s.n = (s.n ?? 0) + 1; s.content = clean; (s.versions ??= []).unshift({ n: s.n, at: Date.now(), who: 'Sara Haddad', changes: list, content: clean }); s.versions.length = Math.min(s.versions.length, 20); deed(s, 'published', s.n); for (const r of seen(changes({ ...now, SITE: 0, STALE: 0 }, { ...clean, SITE: 0, STALE: 0 }))) s.deeds.push({ at: Date.now(), who: 'me', name: 'Sara Haddad', kind: 'checked', ref: r, points: 0 }); save(s);
       return { n: s.n, content: clean, changes: list };
     }
     case 'GET /admin/history': return { versions: (s.versions ?? []).map(({ content, ...v }) => v) };

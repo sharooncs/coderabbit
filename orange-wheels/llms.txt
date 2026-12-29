@@ -68,6 +68,8 @@ Every branch is laid out a little differently.
 
 ## Pages
 
+Every page is there in Arabic as well, under https://orangewheels.com/ar/.
+
 - [Birthdays](https://orangewheels.com/birthdays/): Birthday parties at Orange Wheels: a private party room, a host, a meal for each child and an hour in all the play zones. Three packages from 14 children and six themes.
 - [Plan a party](https://orangewheels.com/birthdays/book/): Plan a birthday party at Orange Wheels in about a minute: branch, date and number of children. The branch checks the room and replies with the price.
 - [Locations](https://orangewheels.com/locations/): Twelve Orange Wheels indoor play areas in the UAE, with opening hours, directions and which ones are open right now.
