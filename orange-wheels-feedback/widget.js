@@ -20,13 +20,18 @@ const end = () => { log.scrollTop = log.scrollHeight; }, grow = () => { field.st
 const draw = () => { log.replaceChildren(...talk.says.map(bubble)); fresh.hidden = talk.says.length < 3; end(); };
 const show = (open, focus = true) => { talk.open = open; keep(); box.hidden = !open; tab.hidden = open; tab.setAttribute('aria-expanded', String(open)); if (open) { draw(); grow(); if (focus) field.focus({ preventScroll: true }); } else if (focus) tab.focus({ preventScroll: true }); };
 
+// What the person is looking at: the room of the walk, or the last headline above the middle of the screen.
+const part = () => {
+  const film = document.querySelector('.film'), room = document.querySelector('#here')?.textContent.trim(); if (film && room && film.getBoundingClientRect().bottom > innerHeight * 0.6) return room;
+  const above = [...document.querySelectorAll('h1, h2')].filter(h => !h.closest('.fb-box, .film') && h.getClientRects().length && h.getBoundingClientRect().top < innerHeight * 0.6); return (above.at(-1) ?? document.querySelector('h1'))?.textContent.trim() || document.title;
+};
 async function say() {
   const text = field.value.trim(); if (!text || waiting) return;
   waiting = true; note.textContent = ''; send.disabled = true; field.value = ''; talk.draft = ''; talk.says.push({ me: false, text }); keep(); draw();
   const dots = make('p', { className: 'fb-them fb-wait' }, make('span', { className: 'fb-hide', textContent: T.wait }), make('i'), make('i'), make('i')); log.append(dots); grow(); end();
   const mine = talk; let error;
   try {
-    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(50_000), body: JSON.stringify({ id: talk.id, text, page: location.pathname, title: (document.querySelector('#here')?.textContent.trim() || document.querySelector('h1')?.textContent.trim() || document.title), lang: ar ? 'ar' : 'en', device: `${innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'computer'}, ${innerWidth} by ${innerHeight}` }) });
+    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(50_000), body: JSON.stringify({ id: talk.id, text, page: location.pathname, title: part(), lang: ar ? 'ar' : 'en', device: `${innerWidth < 700 ? 'phone' : innerWidth < 1100 ? 'tablet' : 'computer'}, ${innerWidth} by ${innerHeight}` }) });
     if (r.ok) mine.says.push({ me: true, text: (await r.json()).reply }); else error = r.status === 429 ? T.busy : T.off;
   } catch { error = T.off; }
   waiting = false; send.disabled = false; dots.remove();
