@@ -49,7 +49,7 @@ export function apply(onto, list) {
 }
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], aed = n => (n ? `AED ${n}` : 'nothing'), short = t => { const s = String(t ?? ''); return s.length > 70 ? s.slice(0, 68) + '…' : s || 'nothing'; };
-const FIELD = { name: 'name', where: 'place', city: 'emirate', tips: 'getting here', note: 'good to know', map: 'map link', text: 'text', line: 'text', q: 'question', a: 'answer', days: 'days', act: 'button', from: 'first day', to: 'last day', starts: 'start', ends: 'end', home: 'on the home page', about: 'section', picture: 'picture', at: 'branches' };
+const FIELD = { spot: 'place on the map', find: 'what maps apps look for', name: 'name', where: 'place', city: 'emirate', tips: 'getting here', note: 'good to know', map: 'map link', text: 'text', line: 'text', q: 'question', a: 'answer', days: 'days', act: 'button', from: 'first day', to: 'last day', starts: 'start', ends: 'end', home: 'on the home page', about: 'section', picture: 'picture', at: 'branches' };
 export const GROUP = { PLAY: 'Stay N Play: ', DROP: 'Drop N Shop: ' }; // Both have "Two hours".
 const TAGS = { gtm: 'Google Tag Manager', ga4: 'Google Analytics', ads: 'Google Ads', meta: 'Meta', tiktok: 'TikTok', snap: 'Snapchat' };
 // { what: "Two hours", from: "AED 125", to: "AED 130", price: true }

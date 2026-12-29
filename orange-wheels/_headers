@@ -3,7 +3,7 @@
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(self)
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=(self)
 /media/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
 /assets/*

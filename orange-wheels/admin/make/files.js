@@ -15,7 +15,7 @@ export const relative = (html, file, named) => {
 
 // What the scripts in the pages, and the server, need to know.
 export const facts = d => ({
-  BRANCHES: d.BRANCHES.map(({ id, name, city, where, hours, special, closed, passes, parties, map }) => ({ id, name, city, where, hours, ...(special && { special }), ...(closed && { closed }), ...(passes === false && { passes }), ...(parties === false && { parties }), ...(map && { map }) })),
+  BRANCHES: d.BRANCHES.map(({ id, name, city, where, hours, special, closed, passes, parties, map, spot, find }) => ({ id, name, city, where, hours, ...(special && { special }), ...(closed && { closed }), ...(passes === false && { passes }), ...(parties === false && { parties }), ...(map && { map }), ...(spot && { spot }), ...(find && { find }) })),
   PASS: { on: d.PASSES.on, ahead: d.PASSES.ahead, most: d.PASSES.most, items: d.PLAY.filter(p => p.pass) },
   PARTY: { from: d.PARTY.from, most: d.PARTY.most, notice: d.PARTY.notice, ahead: d.PARTY.ahead, weekend: d.PARTY.weekend, packages: d.PARTY.packages, themes: d.PARTY.themes, extras: d.PARTY.extras },
   TAGS: d.TAGS,

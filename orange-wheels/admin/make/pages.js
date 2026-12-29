@@ -243,6 +243,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
     body: `<section class="band places top-band">
   <header>${w('locations-title', 'Find your branch', 'h1')}${w('locations-line', 'Walk in, there is no need to book. Hours can change on public holidays, so call 800 ORANGE before setting out specially.')}</header>
   ${filter(d)}
+  ${coastMap(on)}
   ${branchList(d, 2)}
   <p class="none" id="none" hidden></p>
 </section>
@@ -352,7 +353,7 @@ ${promo}`,
   page({
     file: 'privacy/index.html', name: 'Privacy', title: 'How this website handles your details | Orange Wheels', picture: 'front', about: 'What this website stores about you, why, for how long, and how to have it deleted.',
     body: `<section class="band top-band text"><h1>How we handle your details</h1><p class="note">Last changed on ${sayDay('2026-12-29', { weekday: undefined })}. ${S.legal}.</p>
-  <h2>When you only look around</h2><p>We do not ask who you are. While you are on the website, your browser remembers which advert or website brought you here, so that we can tell which ones help. That note is gone when you close the tab, unless you send us a request, when it is sent along. It also remembers the branch and the language you chose last, to save you a step next time. That stays in your browser.</p>
+  <h2>When you only look around</h2><p>We do not ask who you are. While you are on the website, your browser remembers which advert or website brought you here, so that we can tell which ones help. That note is gone when you close the tab, unless you send us a request, when it is sent along. It also remembers the branch and the language you chose last, to save you a step next time. That stays in your browser. If you tap “Nearest to me” on the map and allow it, your browser works out the distance to our branches by itself. We never receive your location.</p>
   <h2>When you plan a birthday</h2><p>We receive what you fill in: your name and mobile number, your email if you give it, the first name of the birthday child if you give it, their age, and your wishes. We use it to answer you and to plan the party. The branch you chose sees it. What you have typed is also kept in your own browser until you send it or close the tab.</p>
   <h2>When you buy a play pass</h2><p>You pay with the payment provider, on their page. They pass on your name, email address and mobile number, and tell us that you paid. We never see your card number. Your pass is also kept in the browser you opened it with, so that it works without a connection, until its day is over. If you sign in to see your passes, a cookie keeps you signed in for 30 days, or until you sign out.</p>
   <h2>WhatsApp</h2><p>If you write to us there, WhatsApp’s own rules apply as well.</p>
@@ -445,6 +446,8 @@ const filter = d => { const cities = [...new Set(d.BRANCHES.map(b => b.city))], 
 ${cities.map(c => `    <label><input type="radio" name="city" value="${cityId(c)}" id="${short[c] ?? 'f-' + cityId(c)}"><span>${c} <i>${n(c)}</i></span></label>`).join('\n')}
   </fieldset>
   <p class="count sr" id="count" role="status"></p>`; };
+// The map is drawn by js/coast.js. fold: the list goes behind a button once the map is there.
+const coastMap = (on, fold) => `<div class="coast" id="coast"${on ? ' data-passes' : ''}${fold ? ' data-fold' : ''} hidden><div class="stage"></div><div class="side-card"></div></div>`;
 const branchList = (d, h = 3) => `<div id="list">
 ${[...new Set(d.BRANCHES.map(b => b.city))].map(c => `  <section class="emirate"><h${h}>${c}</h${h}>
   <ul class="list">
@@ -466,7 +469,7 @@ ${TURN}<script type="application/ld+json">${JSON.stringify({ '@context': 'https:
     'pass-link': on ? '<a href="/passes/">Play passes</a> <a href="/passes/my/" class="menu-only">My passes</a>' : '',
     demo: demo ? demoNote : '',
     notice: notice(d, now),
-    filter: filter(d), list: branchList(d),
+    filter: filter(d), map: coastMap(on, true), list: branchList(d),
     stay: prices(d.PLAY, 'PLAY'), drop: prices(d.DROP, 'DROP'),
     workshops: `<p class="also"><strong>Workshops:</strong> a two-hour combo is ${price('WORKSHOP/workshop', d.WORKSHOP[0].price)}, or ${price('WORKSHOP/workshop-meal', d.WORKSHOP[1].price)} with a meal.</p>`,
     pass: on ? `<p class="acts pass-line"><a class="btn" href="/passes/">Buy a play pass</a> <span>Pay now, show the code at the desk and walk straight in.</span></p>` : '',

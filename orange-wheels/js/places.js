@@ -4,14 +4,15 @@ import { t, many } from './say.js';
 import { status, hoursOn, today, sayOpen } from './hours.js';
 import { branch } from './rules.js';
 import { myBranch } from './form.js';
+import { lead } from './maps.js';
+import { coast } from './coast.js';
 
 export function places() {
   const list = document.getElementById('list'), groups = [...list.querySelectorAll('.emirate')], filter = document.getElementById('filter');
   const none = document.getElementById('none'), count = document.getElementById('count'), add = (tag, props) => Object.assign(document.createElement(tag), props);
   const rows = [...list.querySelectorAll('li')].map(li => {
-    const b = branch(li.dataset.id), emirate = b.city, now = add('p', { className: 'now' }), special = add('span', { hidden: true });
-    const go = add('a', { className: 'go', href: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${emirate}`), textContent: t('Directions') });
-    go.setAttribute('aria-label', t(`Directions to ${b.name}`)); go.addEventListener('click', () => myBranch(b.id));
+    const b = branch(li.dataset.id), now = add('p', { className: 'now' }), special = add('span', { hidden: true });
+    const go = lead(add('a', { className: 'go', textContent: t('Directions') }), b); go.addEventListener('click', () => myBranch(b.id));
     li.append(now, go);
     li.querySelector('.hours').prepend(special);
     return { li, special, now, b, city: li.dataset.city, times: li.querySelector('details') };
@@ -19,7 +20,12 @@ export function places() {
   const mine = rows.find(r => r.b.id === myBranch());
   if (mine) { mine.li.classList.add('mine-first'); mine.li.closest('ul').prepend(mine.li); const g = mine.li.closest('.emirate'); g.parentNode.prepend(g); }
 
-  let asked = false, drawn = '';
+  const choose = city => { const f = [...filter.querySelectorAll('input')].find(i => i.value === city); if (f && !f.checked) { f.checked = true; asked = true; update(); } }, root = document.getElementById('coast');
+  let asked = false, drawn = '', map = null; try { map = coast(root, rows, choose); } catch (err) { root.hidden = true; console.error(err); } // Without the map, the list is all there.
+  if (map && 'fold' in root.dataset) {
+    const b = add('button', { type: 'button', className: 'btn line fold' }), show = on => { list.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.textContent = t(on ? 'Hide the list' : 'Show the list with all opening hours'); }; b.setAttribute('aria-controls', 'list'); b.addEventListener('click', () => show(list.hidden)); root.after(b); show(false);
+  }
+  let now = 'all';
   const update = () => {
     const pick = filter.querySelector('input:checked').value, date = new Date();
     const day = today(date); let shown = 0, open = 0;
@@ -41,6 +47,7 @@ export function places() {
       all.addEventListener('click', () => { const f = document.getElementById('f-all'); f.checked = true; refilter(); f.focus(); });
       none.append(t('Nothing is open right now.'), ' ', all);
     }
+    if (map) { map.tick(date); if (pick !== now) { now = pick; map.filter(pick); } }
     const said = t(`${many(shown, 'branch')} shown`);
     if (asked && count.textContent !== said) count.textContent = said; // Read out, so only once someone has used the filter.
   };

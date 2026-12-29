@@ -34,13 +34,13 @@ const policy = `default-src 'self'; script-src 'self' ${[...inline].join(' ')} $
 const inside = `default-src 'self'; script-src 'self' ${[...inline].join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://login.microsoftonline.com; font-src 'self'; media-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 if (policy.length > 1900) throw new Error('The security line is too long for Cloudflare: ' + policy.length);
 // The server sends the same with the pages it makes.
-write('admin/make/stamp.js', `${stamp}export const HEADERS = ${JSON.stringify({ 'content-security-policy': policy, 'strict-transport-security': 'max-age=31536000', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'camera=(self), microphone=(), geolocation=(), payment=(self)' }, null, 2)};\n`);
+write('admin/make/stamp.js', `${stamp}export const HEADERS = ${JSON.stringify({ 'content-security-policy': policy, 'strict-transport-security': 'max-age=31536000', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'camera=(self), microphone=(), geolocation=(self), payment=(self)' }, null, 2)};\n`);
 write('_headers', `/*
   Content-Security-Policy: ${policy}
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(self)
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=(self)
 /media/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
 /assets/*

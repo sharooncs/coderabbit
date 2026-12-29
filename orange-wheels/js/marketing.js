@@ -50,7 +50,7 @@ document.addEventListener('click', e => {
   if (!a || a.id === 'wa' || a.closest('#sent')) return; // Those are counted as a request.
   if (a.href.startsWith('tel:')) track('contact', { method: 'phone', page });
   else if (a.hostname === 'wa.me') track('contact', { method: 'whatsapp', page });
-  else if (/google\.com$/.test(a.hostname) && a.pathname.startsWith('/maps')) track('find_location', { place: new URL(a.href).searchParams.get('query') ?? '', page });
+  else if ((/google\.com$/.test(a.hostname) && a.pathname.startsWith('/maps')) || /^(maps\.apple|waze)\.com$/.test(a.hostname)) { const q = new URL(a.href).searchParams; track('find_location', { place: q.get('query') ?? q.get('destination') ?? q.get('daddr') ?? q.get('q') ?? '', page }); }
 }, true);
 
 // ---- 3. the tags themselves

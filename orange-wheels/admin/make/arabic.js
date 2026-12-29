@@ -13,7 +13,7 @@ const PARTS = { BRANCHES: ['name', 'where', 'tips', 'note'], PLAY: ['name'], DRO
 export function arabic(d) {
   const AR = d.AR ?? {}, dress = (path, x, keys) => { const y = { ...x }; for (const k of keys) if (AR[`${path}/${x.id}/${k}`]) y[k] = AR[`${path}/${x.id}/${k}`]; return y; }, all = (path, l, keys) => l.map(x => dress(path, x, keys)), P = d.PARTY;
   return {
-    ...d, ...Object.fromEntries(Object.entries(PARTS).map(([k, keys]) => [k, all(k, d[k], keys)])), BRANCHES: all('BRANCHES', d.BRANCHES, PARTS.BRANCHES).map((b, i) => ({ ...b, map: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${d.BRANCHES[i].name} ${b.city}`) })), // Maps knows them by their English names.
+    ...d, ...Object.fromEntries(Object.entries(PARTS).map(([k, keys]) => [k, all(k, d[k], keys)])), BRANCHES: all('BRANCHES', d.BRANCHES, PARTS.BRANCHES).map((b, i) => ({ ...b, map: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${d.BRANCHES[i].name} ${b.city}`), find: b.find || `${d.BRANCHES[i].name}, ${b.city}` })), // Maps knows them by their English names.
     NOTICE: { ...d.NOTICE, text: (d.NOTICE.text && AR['NOTICE/text']) || d.NOTICE.text }, MEMBERSHIP: { ...d.MEMBERSHIP, gives: AR['MEMBERSHIP/gives'] ?? d.MEMBERSHIP.gives },
     PARTY: { ...P, includes: AR['PARTY/includes'] ?? P.includes, packages: all('PARTY/packages', P.packages, ['name', 'line']), themes: all('PARTY/themes', P.themes, ['name']), extras: all('PARTY/extras', P.extras, ['name']) },
     // A headline that was changed in English only keeps its first Arabic wording.

@@ -6,6 +6,7 @@ import { api, can, DEMO } from './api.js';
 import { lang, t, many, comma } from './say.js';
 import { $, el, tell, failed, keep, lasting, busy, isBusy, fill } from './form.js';
 import { branch, hoursOn, hourNow, today, addDays, sayDay, status, aed, email as asEmail, ITEMS } from './rules.js';
+import { lead } from './maps.js';
 import qrcode from './lib/qrcode.js';
 
 // The link in an email is a key to the pass. It is taken out of the address bar before anything else runs, so that no
@@ -56,7 +57,7 @@ function draw(p, offline, focus, paid) {
     el('div', { className: 'code' }, code(link(p)), el('p', { className: 'number' }, p.id)),
     el('dl', {}, row('Day', sayDay(p.day)), ...Object.entries(p.items).map(([i, n]) => row(name(i), `× ${n}`)), ...(p.name ? [row('Name', p.name)] : []), p.mine && row('Paid', aed(p.total)), ...(p.back ? [row('Refunded', aed(p.back))] : []), ...(came && s.on ? [row('Still to come in', [kids && many(kids, 'child'), adults && many(adults, 'adult')].filter(Boolean).join(comma()))] : []))),
   s.on && el('p', { className: 'lead' }, 'Show this at the desk, with the screen turned up bright, and get your wristbands. Your play time starts then.'),
-  el('p', { className: 'acts' }, s.on && share, s.on && el('a', { className: 'btn plain', href: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${b.city}`) }, 'Directions'), !s.on && again),
+  el('p', { className: 'acts' }, s.on && share, s.on && lead(el('a', { className: 'btn plain' }, 'Directions'), b), !s.on && again),
   el('p', {}, el('a', { className: 'more', href: 'https://wa.me/971800672643?text=' + encodeURIComponent(t(`Hello Orange Wheels, I have a question about my play pass ${p.id}.`)) }, s.later ? 'Need another day? Ask us' : 'Something wrong? Ask us')),
   !offline && s.on && p.mine && el('label', { className: 'check' }, news, el('span', {}, 'Send me offers and events now and then')),
   offline && el('p', { className: 'hint' }, 'Shown from this phone, without a connection.'),

@@ -186,3 +186,11 @@ square root, with a minus sign for a move left or up. Without the file, frames m
 Then update the stretch in `js/media.js`: its frame count, the size of its three files (and of `moves.bin`) in bytes, and
 its curve, which says how far through the film to be at evenly spaced points of the way. `[0, 1]` is a fine start. The first and last frames must match the stills on
 either side.
+
+## The map of the branches
+
+`js/coast.js` flies over a model of the coast: `media/coast/` holds the whole coast, Abu Dhabi, and Dubai with Sharjah, each in a wide and a tall picture. Every branch has a place (`spot: [latitude, longitude]`), which the control room asks for under the branch. The script works out where that is in each picture, so the pictures and the numbers in `VIEWS` belong together: change one and the wheels stand in the wrong place. A wheel turns while its branch is open. A branch without a place is in the list only.
+
+`js/maps.js` makes the directions. On an iPhone they open Apple Maps, on other phones Google Maps, with the other apps next to them, and on a computer Google Maps in the browser. They look for the name of the branch, or for `find` where the name is not enough. A Google Maps link that the office fills in comes first.
+
+"Nearest to me" asks for the visitor's location and works out the distance in the browser. The location is not sent anywhere.
