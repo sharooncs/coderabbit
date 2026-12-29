@@ -68,7 +68,7 @@ ${head({ S, title, about, address, listed, picture: picture ?? 'hall' })}
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/pages.css">
 ${listed ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>\n` : ''}<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
-<script>addEventListener('error', e => { if (/\/js\/\w+\.js$/.test(e.target.src ?? '')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
+<script>addEventListener('error', e => { if ((e.target.src ?? '').includes('/js/')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
 </head>
 <body class="${['inner-page', tool ? 'tool' : '', cls].filter(Boolean).join(' ')}">
 <a class="skip" href="#main">Skip to the content</a>

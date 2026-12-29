@@ -235,7 +235,7 @@ async function publish(merged) {
 }
 
 export async function website(stage, [what, id]) {
-  const s = await getSite(true); front ??= await (await fetch(root + 'index.html')).text();
+  const s = await getSite(true); front ??= document.getElementById('front')?.textContent ?? await (await fetch(root + 'index.html')).text(); // In a preview from disk, the home page comes along.
   let old = null; try { old = JSON.parse(localStorage.getItem(DRAFT)); } catch { /* none */ }
   base = copy(s.content); baseN = s.n; draft = copy(s.content); if (old?.base) { const mine = changes({ ...old.base, SITE: 0 }, { ...old.draft, SITE: 0 }); if (mine.length) draft = apply(base, mine); }
   frame = el('iframe', { title: 'The website' }); panel = el('aside', { className: 'panel', 'aria-label': 'What to change' });
