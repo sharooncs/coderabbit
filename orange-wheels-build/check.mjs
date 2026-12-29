@@ -1,10 +1,11 @@
 // Is the website ready to go live? Looks at every page and says what is wrong and what is still open.
 //   node orange-wheels-build/check.mjs
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import * as data from './data.mjs'; import { CONFIG } from '../orange-wheels/js/config.js';
+import { CONTENT, MOVED } from '../orange-wheels/admin/make/content.js'; import { checkContent } from '../orange-wheels/admin/make/check.js'; import { ends } from '../orange-wheels/admin/make/pages.js'; import { DEMO } from '../orange-wheels/live/data.js';
+const data = { ...CONTENT, MOVED };
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../orange-wheels'), wrong = [], open = [], seen = {};
 const files = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? files(path.join(d, f.name)) : path.join(d, f.name)));
-const pages = files(SITE).filter(f => f.endsWith('.html')), one = (html, re) => [...html.matchAll(re)].map(m => m[1]);
+const pages = files(SITE).filter(f => f.endsWith('.html') && !f.includes('/admin/')), one = (html, re) => [...html.matchAll(re)].map(m => m[1]);
 const html = Object.fromEntries(pages.map(f => [path.relative(SITE, f), fs.readFileSync(f, 'utf8')])), sitemap = fs.readFileSync(path.join(SITE, 'sitemap.xml'), 'utf8');
 let links = 0, blocks = 0;
 for (const [name, h] of Object.entries(html)) {
@@ -24,10 +25,11 @@ for (const [name, h] of Object.entries(html)) {
   }
 }
 for (const to of Object.values(data.MOVED)) if (!fs.existsSync(path.join(SITE, to, 'index.html'))) wrong.push(`the redirect to ${to} leads nowhere`);
-if (data.EVENTS.every(e => Date.parse(e.until) < Date.now())) open.push('Every event under "What’s on" is over.');
-if (!Object.values(CONFIG.tags).some(Boolean)) open.push('No marketing tag is filled in (orange-wheels/js/config.js). Nothing is measured until then.');
-if (!data.PASSES.on) open.push('Play passes are switched off (PASSES.on in data.mjs). Switch them on once the server takes real payments.');
-if (CONFIG.demo) wrong.push('js/config.js is set to demo');
+if (data.EVENTS.every(e => ends(e) < Date.now())) open.push('Every event under "What’s on" is over.');
+if (!Object.values(data.TAGS).some(Boolean)) open.push('No marketing tag is filled in (in the control room, under Measuring). Nothing is measured until then.');
+if (!data.PASSES.on) open.push('Play passes are switched off (in the control room, under Play passes). Switch them on once the server takes real payments.');
+if (DEMO) wrong.push('live/data.js is a preview: run build.mjs without --demo');
+for (const [path, words] of Object.entries(checkContent(data, data).errors)) wrong.push(`content, ${path}: ${words}`);
 open.push('Has a lawyer read /privacy/ and the pass rules?', 'Has someone checked the opening hours for the coming holidays?');
 console.log(`${pages.length} pages, ${links} links and pictures, ${blocks} blocks of structured data looked at.\n`);
 console.log(wrong.length ? `Wrong (${wrong.length}):\n- ${[...new Set(wrong)].join('\n- ')}` : 'Nothing is wrong.'); console.log(`\nStill open:\n- ${[...new Set(open)].join('\n- ')}`);

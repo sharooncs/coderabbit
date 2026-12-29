@@ -15,12 +15,13 @@
 <link rel="preload" href="../../assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../../css/site.css">
 <link rel="stylesheet" href="../../css/pages.css">
-<noscript><style>#more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<script>addEventListener('error', e => { if (//js/w+.js$/.test(e.target.src ?? '')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
 </head>
 <body class="inner-page tool">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top" id="top">
-  <a class="logo" href="../../" aria-label="Orange Wheels, home"><img src="../../assets/logo.svg" alt="" width="132" height="70"></a>
+  <a class="logo" href="../../" aria-label="Orange Wheels, home"><img src="../../assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
   <nav aria-label="Main">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
     <div class="links" id="links">
@@ -34,19 +35,19 @@
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
     <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
-    <a class="btn book" href="../../birthdays/book/">Book a party</a>
+    <a class="btn book" href="../../birthdays/book/">Plan a party</a>
   </nav>
 </header>
 <main id="main" tabindex="-1">
 <nav class="crumbs" aria-label="You are here"><a href="../../">Home</a> <span aria-hidden="true">/</span> <a href="../../passes/">Play passes</a></nav>
-<div class="mine"><h1 id="my-title">My passes</h1>
+<div class="mine"><h1 id="my-title" tabindex="-1">My passes</h1>
   <noscript><p>Your pass needs JavaScript to show. The email we sent you has the code as well, or call <a href="tel:800672643">800 ORANGE</a>.</p></noscript>
   <p class="failed" id="failed" role="alert" hidden></p>
   <section id="pass" hidden></section>
-  <form id="ask-code" novalidate hidden><p class="lead">Enter the email address you bought with. We send you a code, no password needed.</p><div class="field" data-field="email"><label for="email">Email</label><input id="email" type="email" autocomplete="email" aria-describedby="email-wrong"><p class="wrong" id="email-wrong" hidden></p></div><button class="btn" type="submit">Send me a code</button></form>
-  <form id="give-code" novalidate hidden><p class="lead">We sent a code to <strong id="to"></strong>. It is good for ten minutes.</p><div class="field" data-field="code"><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="again">Use another address</button></form>
   <section id="passes" hidden></section>
-  <p class="acts"><a class="more" href="../../passes/">Buy another pass</a></p></div>
+  <form id="ask-code" novalidate hidden><h2 id="ask-title">Bought on another phone?</h2><p>Enter the email address you paid with. We send you a code, no password needed.</p><div class="field" data-field="email"><label for="email">Email</label><input id="email" type="email" autocomplete="email" aria-required="true" aria-describedby="email-wrong"><p class="wrong" id="email-wrong" hidden></p></div><button class="btn" type="submit">Send me a code</button></form>
+  <form id="give-code" novalidate hidden><p class="lead">We sent a code to <strong id="to"></strong>. It is good for ten minutes.</p><div class="field" data-field="code"><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-required="true" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="resend">Send a new code</button> <button class="link" type="button" id="again">Use another address</button></form>
+  <p class="acts" id="more-passes"><a class="more" href="../../passes/">Buy a pass</a></p></div>
 </main>
 <footer>
   <div class="foot">
@@ -54,7 +55,7 @@
     <nav aria-label="Pages"><a href="../../locations/">Locations</a> <a href="../../prices/">Prices</a> <a href="../../whats-on/">What’s on</a> <a href="../../birthdays/">Birthdays</a> <a href="../../membership/">Membership</a> <a href="../../questions/">Questions</a> <a href="../../schools/">School visits</a></nav>
     <nav aria-label="Contact and social"><a href="../../contact/">Contact</a> <a href="https://wa.me/971800672643">WhatsApp</a> <a href="https://instagram.com/orangewheelsuae">Instagram</a> <a href="https://facebook.com/orangewheelsuae">Facebook</a> <a href="https://tiktok.com/@orangewheelsuae">TikTok</a></nav>
     <nav aria-label="More"><a href="../../about/">About us</a> <a href="https://ideacrate.keka.com/careers">Careers</a> <a href="../../privacy/">Privacy</a> <a href="https://orangewheels.com/terms-and-conditions">Terms</a> <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
-    <p class="small">Orange Wheels Kids Games Hall LLC, Dubai Branch 2026. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
+    <p class="small">© 2026 Orange Wheels Kids Games Hall LLC, Dubai Branch. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
   </div>
 </footer>
 <script type="module" src="../../js/my.js"></script>

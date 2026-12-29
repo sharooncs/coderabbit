@@ -1,28 +1,29 @@
-// The locations list is plain HTML. This adds today's status, directions and the filter.
-import { parse, status } from './hours.js';
+// The locations list is plain HTML. This adds today's status, directions and the filter, and puts the branch somebody
+// chose before at the top.
+import { status, hoursOn, today, sayOpen } from './hours.js';
+import { branch } from './rules.js';
+import { myBranch } from './form.js';
 
 export function places() {
   const list = document.getElementById('list'), groups = [...list.querySelectorAll('.emirate')], filter = document.getElementById('filter');
-  const none = document.getElementById('none'), count = document.getElementById('count');
+  const none = document.getElementById('none'), count = document.getElementById('count'), add = (tag, props) => Object.assign(document.createElement(tag), props);
   const rows = [...list.querySelectorAll('li')].map(li => {
-    const name = li.querySelector('h4').textContent, emirate = li.closest('.emirate').querySelector('h3').textContent;
-    const now = document.createElement('p');
-    now.className = 'now';
-    const go = document.createElement('a');
-    go.className = 'go';
-    go.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${name} ${emirate}`);
-    go.textContent = 'Directions';
-    go.setAttribute('aria-label', `Directions to ${name}`);
+    const b = branch(li.dataset.id), emirate = b.city, now = add('p', { className: 'now' }), special = b.special?.[today()];
+    const go = add('a', { className: 'go', href: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${emirate}`), textContent: 'Directions' });
+    go.setAttribute('aria-label', `Directions to ${b.name}`); go.addEventListener('click', () => myBranch(b.id));
     li.append(now, go);
-    return { li, now, city: li.dataset.city, week: parse(li.dataset.hours), times: li.querySelector('details') };
+    if (special) li.querySelector('.hours').prepend(`Today: ${sayOpen(hoursOn(b, today())).toLowerCase()}`, add('br', {}));
+    return { li, now, b, city: li.dataset.city, times: li.querySelector('details') };
   });
+  const mine = rows.find(r => r.b.id === myBranch());
+  if (mine) { mine.li.classList.add('mine-first'); mine.li.closest('ul').prepend(mine.li); const g = mine.li.closest('.emirate'); g.parentNode.prepend(g); }
 
   let asked = false;
   const update = () => {
     const pick = filter.querySelector('input:checked').value, date = new Date();
     let shown = 0, open = 0;
     for (const r of rows) {
-      const s = status(r.week, date);
+      const s = status(r.b, date);
       r.now.textContent = s.text;
       r.now.classList.toggle('open', s.open);
       open += s.open;
@@ -33,16 +34,17 @@ export function places() {
     for (const g of groups) g.hidden = !g.querySelector('li:not([hidden])');
     document.getElementById('open-count').textContent = open;
     none.hidden = shown > 0;
+    if (!shown && !none.firstChild) {
+      const all = add('button', { type: 'button', className: 'link', textContent: 'Show all of them' });
+      all.addEventListener('click', () => { const f = document.getElementById('f-all'); f.checked = true; refilter(); f.focus(); });
+      none.append('Nothing is open right now. ', all);
+    }
     const said = `${shown} ${shown === 1 ? 'location' : 'locations'} shown`;
     if (asked && count.textContent !== said) count.textContent = said; // Read out, so only once someone has used the filter.
   };
-  filter.hidden = false;
   const refilter = () => { asked = true; update(); };
+  filter.hidden = false;
   filter.addEventListener('change', refilter);
-  document.getElementById('show-all').addEventListener('click', () => {
-    const all = document.getElementById('f-all');
-    all.checked = true; refilter(); all.focus();
-  });
   // On a phone the week's hours fold away under today's.
   const phone = matchMedia('(max-width: 600px)'), fold = () => rows.forEach(r => { r.times.open = !phone.matches; });
   phone.addEventListener('change', fold);

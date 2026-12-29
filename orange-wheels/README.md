@@ -19,45 +19,52 @@ start after about the first 0.5 MB.
 
 ## Change something
 
-Prices, branches, opening hours, events, packages and questions are all in one file, `../orange-wheels-build/data.mjs`.
-Change them there, then:
+In the control room, `/admin/`: tap what you want to change on the page itself, then publish. Prices, opening hours, holidays,
+branches, events, questions, headlines, pictures, birthday packages, a line on every page, the marketing tags and the terms
+are all there. Every version can be brought back.
+
+Until something is published there, the website shows `admin/make/content.js`. The pages in this folder are made from it:
 
     node orange-wheels-build/build.mjs    # writes the pages again
     node orange-wheels-build/check.mjs    # looks for dead links, missing texts and what is still open
 
-The first one writes every page but the home page. In `index.html` it only fills the parts between `<!-- made: ... -->` and
-`<!-- /made -->`; the rest of that page is written by hand. Do not edit the other pages themselves: the next build
-overwrites them. `build.mjs --out=folder --demo` makes a preview that can be clicked through without a server.
+How the pages look is in `admin/make/pages.js`. The home page is different: `index.html` is written by hand, and only the parts
+between `<!-- made: ... -->` and `<!-- /made -->` are filled in. Do not edit the other pages themselves; the next build
+overwrites them. The build, the server and the preview in the control room all use `admin/make/files.js`, so they cannot
+differ. `build.mjs --out=folder --demo` makes a preview that can be clicked through without a server.
 
-## Bookings
+## How the visit flows
 
-- **Birthdays** (`birthdays/book/`): four short steps, then a request. Never a booking: the date is theirs once the branch
-  has confirmed it and received the deposit, and the page says so. Package prices are not shown. To show them, fill in
-  `price` under `PARTY.packages` in `data.mjs`.
-- **Play passes** (`passes/`, `passes/my/`, `staff/`): pay online, show the QR code, get the wristbands. Off until
-  `PASSES.on` is `true` in `data.mjs`.
-
-Both use `../orange-wheels-api`. Its README has the set-up.
+- **A pass** (`passes/`): one screen. The branch is the one they came from or chose last, the day is today if there is still
+  time, two hours and one child are set. Often only "Pay" is left. Name, email and number come from the payment page.
+- **My passes** (`passes/my/`): passes bought on this phone open at once, without signing in and without a signal. Its address is
+  a key, so the page takes it out of the address bar before any marketing tag can see it.
+- **A birthday** (`birthdays/book/`): the party, then a name and a number. Always a request, never a booking. Package, time, cake
+  and notes can be added, but nobody has to.
+- **The desk** (`staff/`): camera, hand scanner or typed code. One press for the wristbands.
+- On phones, "Find us", "Buy a pass" and "Plan a party" stay under the thumb.
 
 ## Marketing and search
 
-- `js/config.js` takes the ids for Google Tag Manager, Google Analytics, Google Ads, Meta, TikTok and Snapchat. Without
-  one, nothing is loaded and nobody is asked. With one, visitors are asked first, and nothing loads if they say no.
+- The ids for Google Tag Manager, Analytics, Google Ads, Meta, TikTok and Snapchat go into the control room, under Measuring.
+  Without one, nothing is loaded and nobody is asked. With one, visitors are asked first, and nothing loads if they say no.
+- For Google Ads, use `AW-id/label`: purchases and birthday requests are then counted as conversions.
 - These events are sent: `contact` (phone or WhatsApp), `find_location`, `party_start`, `party_step`, `generate_lead`,
-  `begin_checkout` and `purchase`.
+  `begin_checkout` and `purchase`, the last two with an `ecommerce` object for Tag Manager. The security rules allow the tags
+  of these six. In Tag Manager, use its ready-made templates; tags with code of their own are blocked.
 - Where a visitor came from (campaign, advert, website) goes along with every birthday request and pass.
-- Every page has its own title, description, share picture and structured data. `sitemap.xml`, `robots.txt` and `llms.txt`
-  are written by the build. AI assistants may read everything but the desk and people's passes.
+- Every page has its own title, description, share picture and structured data. `sitemap.xml`, `robots.txt` and `llms.txt` are
+  written with the pages. AI assistants may read everything but the desk, the passes and the control room.
 
 ## Before going live
 
-1. The server: payment account, database, PINs, where requests are sent. See `../orange-wheels-api/README.md`.
-2. The terms and conditions are still on the old website. Their text has to move here, or the link breaks.
-3. A lawyer reads `privacy/` and the pass rules.
-4. Add the old addresses that Google knows to `MOVED` in `data.mjs`. The ones we know are there.
+1. The server: database, PINs, Microsoft sign-in, payment account, where news is sent. See `../orange-wheels-api/README.md`.
+2. The terms and conditions are still on the old website. Paste them in the control room, or the link breaks.
+3. A lawyer reads `privacy/`, the terms and the pass rules.
+4. Add the old addresses that Google knows to `MOVED` in `admin/make/content.js`. The ones we know are there.
 5. In Cloudflare, allow search engines and AI assistants (Security, Bots). The old website turned them away.
-6. Afterwards: send `sitemap.xml` to Google Search Console and Bing Webmaster Tools, and put the new page of each branch
-   on its Google Business Profile.
+6. Afterwards: send `sitemap.xml` to Google Search Console and Bing Webmaster Tools, and put the new page of each branch on its
+   Google Business Profile.
 
 ## How the walk works
 
@@ -113,10 +120,13 @@ on down the page as usual.
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |
 | `js/events.js` | Takes each item under "What's on" off the page when it ends (`data-until`) |
-| `js/rules.js`, `js/data.js` | What makes a request or a pass valid. The server uses the same file. `data.js` is written by the build |
+| `js/ruleset.js`, `js/rules.js` | What makes a request or a pass valid, and what it costs. The server uses the same rules |
+| `live/data.js` | The facts the scripts need. Written with the pages |
 | `js/party.js`, `js/passes.js`, `js/my.js`, `js/desk.js` | The birthday planner, the pass shop, a pass with its QR code, the desk |
+| `admin/` | The control room: `admin.js` (door and first page), `site.js` (the editor), `families.js` (parties and passes) |
+| `admin/make/` | The content, the page templates, what is checked before publishing, and the list of changes |
 | `js/form.js`, `js/api.js`, `js/demo.js` | What the forms share, the way to the server, and a pretend server for previews |
-| `js/marketing.js`, `js/config.js` | Consent, events, where a visitor came from |
+| `js/marketing.js` | Consent, events, where a visitor came from |
 | `js/lib` | Two QR code libraries: one writes, one reads where the browser cannot |
 | `_headers`, `_redirects` | Security rules and the old addresses, for Cloudflare or Netlify. Written by the build |
 | `js/sound.js` | The music box and the footsteps, made in the browser. Off until asked for |

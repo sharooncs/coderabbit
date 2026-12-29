@@ -1,133 +1,136 @@
-// The birthday planner: four short steps, a picture that follows, and a request at the end. Never a booking.
+// The birthday planner: the party, then a name and a number. A request at the end, never a booking.
 import { menu } from './menu.js';
 import { marketing, track, source } from './marketing.js';
 import { api, can, DEMO } from './api.js';
-import { $, el, steppers, tell, failed, chips, keep, busy } from './form.js';
-import { checkParty, partyTotal, partyWords, partyDays, partyTimes, openOn, branch, sayDay, sayTime, aed } from './rules.js';
-import { PARTY } from './data.js';
-import { clock } from './hours.js';
+import { $, el, steppers, tell, failed, chips, keep, busy, isBusy, num, myBranch, mark, fill as put } from './form.js';
+import { checkParty, partyTotal, partyWords, partyDays, partsOf, branch, hostsParties, sayDay, sayPart, sayOpen, hoursOn, real, aed, PARTY } from './rules.js';
 
 menu(); marketing();
-const form = $('party'), steps = [...form.querySelectorAll('.step')], LAST = steps.length, PARTS = [{ id: 'morning', name: 'Morning' }, { id: 'afternoon', name: 'Afternoon' }, { id: 'evening', name: 'Evening' }];
-const name = (list, id) => list.find(x => x.id === id)?.name;
-let step = 1, reached = 1, started = false;
+const form = $('party'), steps = [...form.querySelectorAll('.step')], next = $('next'), name = (list, id) => list.find(x => x.id === id)?.name;
+let step = 1, started = false, sent = false;
 
-function read() {
-  const f = new FormData(form), num = k => Number(f.get(k) || 0);
-  return { branch: f.get('branch'), day: f.get('day'), time: f.get('time'), flexible: f.has('flexible'), child: f.get('child'), age: num('age'), children: num('children'), adults: num('adults'), pack: f.get('pack'), theme: f.get('theme'), extras: f.getAll('extras'), note: f.get('note'), name: f.get('name'), mobile: f.get('mobile'), email: f.get('email'), reply: f.get('reply'), language: f.get('language'), news: f.has('news'), website: f.get('website') };
-}
+const read = () => {
+  const f = new FormData(form);
+  return { branch: f.get('branch'), day: f.get('day'), time: f.get('time') ?? 'any', child: f.get('child'), age: num('age'), children: num('children'), adults: num('adults'), pack: f.get('pack'), theme: f.get('theme'), extras: f.getAll('extras'), note: f.get('note'), name: f.get('name'), mobile: f.get('mobile'), email: f.get('email'), language: f.get('language') ?? 'en', news: f.has('news'), website: f.get('website') };
+};
 function fill(p) {
-  for (const [k, v] of Object.entries(p)) for (const i of form.querySelectorAll(`[name="${k}"]`)) if (i.type === 'radio') i.checked = i.value === v; else if (i.type === 'checkbox') i.checked = Array.isArray(v) ? v.includes(i.value) : v === true; else i.value = v ?? '';
+  for (const [k, v] of Object.entries(p)) for (const i of form.querySelectorAll(`[name="${CSS.escape(k)}"]`)) if (i.type === 'radio') i.checked = i.value === v; else if (i.type === 'checkbox') i.checked = Array.isArray(v) ? v.includes(i.value) : v === true || v === i.value; else i.value = v ?? '';
 }
 function times() {
-  const p = read(), b = branch(p.branch), box = $('times');
-  const list = p.branch === 'help' ? PARTS : b && /^\d{4}-\d\d-\d\d$/.test(p.day) ? partyTimes(b, p.day) : [];
-  box.replaceChildren(...(list.length ? chips('time', list, list.some(t => t.id === p.time) ? p.time : null) : [el('p', { className: 'hint' }, 'Choose a branch and a date first.')]));
+  const p = read(), b = branch(p.branch), list = b && real(p.day) ? partsOf(b, p.day, new Date(), 2) : ['morning', 'afternoon', 'evening'].map(id => ({ id, name: sayPart(id) }));
+  $('times').replaceChildren(...chips('time', [{ id: 'any', name: 'Any time' }, ...list], list.some(t => t.id === p.time) ? p.time : 'any'));
 }
 
 // ---- the picture and the list beside it
-const scene = $('scene'), banner = $('banner'), root = scene.src.replace(/[^/]*$/, '');
+const scene = $('scene'), banner = $('banner'), root = scene.src.replace(/[^/]*$/, ''), HANGS = { space: 226, jungle: 216 };
 let shown = 'orange';
+function write(p) { // On the banner in the picture, where there is one. It fits, however long the name is.
+  banner.replaceChildren();
+  if (shown === 'orange' || scene.classList.contains('going')) return;
+  const child = p.child.trim(), words = child ? `${child}${p.age ? ` is ${p.age}!` : ''}` : 'Happy birthday!', t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('x', 793); t.setAttribute('y', HANGS[shown] ?? 208); t.setAttribute('font-size', 52); t.textContent = words; banner.append(t);
+  const wide = t.getComputedTextLength(); if (wide > 292) t.setAttribute('font-size', Math.max(17, 52 * 292 / wide)); if (wide > 292 * 52 / 17) { t.setAttribute('textLength', 300); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+}
 function draw() {
-  const p = read(), b = branch(p.branch), rows = [], theme = PARTY.themes.some(t => t.id === p.theme) ? p.theme : 'orange';
+  const p = read(), b = branch(p.branch), rows = [], theme = PARTY.themes.some(t => t.id === p.theme) ? p.theme : 'orange', child = p.child.trim();
   if (theme !== shown) {
-    shown = theme; scene.classList.add('going');
-    const next = new Image(); next.src = root + theme + '.webp';
-    next.decode().catch(() => {}).then(() => { if (shown === theme) { scene.src = next.src; scene.classList.remove('going'); write(); } });
-  } else write();
+    shown = theme; scene.classList.add('going'); banner.replaceChildren();
+    const img = new Image(); img.src = root + theme + '.webp';
+    img.decode().catch(() => {}).then(() => { if (shown === theme) { scene.src = img.src; scene.classList.remove('going'); write(read()); } });
+  } else write(p);
   const row = (k, v) => v && rows.push(el('div', {}, el('dt', {}, k), el('dd', {}, v)));
   row('Branch', b?.name ?? (p.branch === 'help' && 'Help me choose'));
-  row('Date', p.day && !Number.isNaN(Date.parse(p.day)) && sayDay(p.day, { year: undefined }));
-  row('Start', p.time && (/^\d/.test(p.time) ? sayTime(p.time) : name(PARTS, p.time)));
-  row('For', p.child.trim() && `${p.child.trim()}, turning ${p.age}`);
-  if (reached > 1) row('Children', String(p.children || ''));
-  if (p.adults) row('Extra adults', `${p.adults} × AED 25 = ${aed(p.adults * 25)}`);
-  row('Package', name(PARTY.packages, p.pack) ?? (p.pack === 'help' && 'Help me choose'));
-  row('Theme', name(PARTY.themes, p.theme) ?? (p.theme === 'help' && 'Not sure yet'));
+  row('Date', real(p.day) && sayDay(p.day) + (p.time !== 'any' ? `, ${sayPart(p.time).toLowerCase()}` : ''));
+  row('For', child && (p.age ? `${child}, turning ${p.age}` : child));
+  row('Children', p.children ? String(p.children) : '');
+  if (p.adults) row('Extra adults', `${p.adults} × ${aed(PARTY.extras.find(x => x.id === 'adult').price)}`);
+  row('Package', name(PARTY.packages, p.pack)); row('Theme', name(PARTY.themes, p.theme));
   for (const x of p.extras) row(name(PARTY.extras, x), aed(PARTY.extras.find(e => e.id === x).price));
   const cost = partyTotal(p);
   if (cost) { row('Each child', aed(cost.child)); row('Estimate', aed(cost.total)); }
   $('sum').replaceChildren(...rows);
-  $('side-title').textContent = p.child.trim() ? `${p.child.trim()}’s party` : 'Your party';
-  $('few').textContent = p.children && p.children < PARTY.from ? `Packages start at ${PARTY.from} children. Ask anyway, and we tell you what is possible.` : '';
-  function write() { // On the banner in the picture, where there is one.
-    const words = p.child.trim() ? `${p.child.trim()} is ${p.age || '…'}!` : 'Happy birthday!';
-    banner.innerHTML = '';
-    if (shown === 'orange' || scene.classList.contains('going')) return;
-    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    t.setAttribute('x', 793); t.setAttribute('y', 208); t.setAttribute('font-size', Math.min(48, 540 / Math.max(words.length, 6))); t.textContent = words; banner.append(t);
-  }
+  $('side-title').textContent = child ? `${child}’s party` : 'Your party';
+  const h = b && real(p.day) ? hoursOn(b, p.day) : null;
+  $('few').textContent = p.children && p.children < PARTY.from ? `Packages start at ${PARTY.from} children. Ask anyway, and we tell you what is possible.` : b && real(p.day) ? `${b.name} on that day: ${sayOpen(h).toLowerCase()}.` : '';
+  if (p.branch && real(p.day)) $('wa').href = whatsapp(checkParty(p).clean);
 }
 
-// ---- the steps. Each has its own address, so that Back on a phone goes one step back.
+// ---- two steps. Back on a phone goes one step back.
 function show(n, focus = true) {
-  step = Math.max(1, Math.min(n, reached));
-  for (const s of steps) s.hidden = Number(s.dataset.step) !== step;
-  $('where').textContent = `Step ${step} of ${LAST}`; $('bar').style.width = `${step / LAST * 100}%`;
-  $('back').hidden = step === 1; $('next').textContent = step < LAST ? 'Next' : server ? 'Send my request' : 'Finish';
+  step = n; for (const s of steps) s.hidden = Number(s.dataset.step) !== n;
+  $('where').textContent = `Step ${n} of 2`; $('back').hidden = n === 1; $('under').hidden = n === 1; next.textContent = n === 1 ? 'Next' : 'Send my request';
+  document.title = n === 1 ? 'Plan a birthday party | Orange Wheels' : 'Where do we send the price? | Orange Wheels';
   failed();
-  if (focus) { const h = steps[step - 1].querySelector('h2'); h.focus({ preventScroll: true }); scrollTo(0, Math.max(0, form.getBoundingClientRect().top + scrollY - 110)); }
+  if (focus) { scrollTo(0, Math.max(0, $('where').getBoundingClientRect().top + scrollY - 74)); steps[n - 1].querySelector('h2').focus({ preventScroll: true }); }
   draw();
 }
-const at = () => Number(/^#step-(\d)$/.exec(location.hash)?.[1] ?? 1);
-const go = n => { if (at() === n) show(n); else location.hash = 'step-' + n; };
-addEventListener('hashchange', () => { if (!form.hidden) show(at()); });
-const remember = () => keep('ow-party', { ...read(), website: undefined, reached });
+const save = () => keep('ow-party', { ...read(), website: undefined, step, key, wish: mark() });
+addEventListener('popstate', e => { if (sent || isBusy(next)) { history.pushState(e.state, ''); return; } show(e.state?.step === 2 && !Object.keys(errorsIn(1)).length ? 2 : 1); });
+const errorsIn = n => { const { errors } = checkParty(read()); return Object.fromEntries(Object.entries(errors).filter(([k]) => steps[n - 1].querySelector(`[data-field="${k}"]`))); };
 
 form.addEventListener('input', e => {
   if (!started) { started = true; track('party_start'); }
-  if (e.target.name === 'branch' || e.target.name === 'day') times();
-  const f = e.target.closest('[data-field]'); if (f?.classList.contains('bad')) tell(f.parentElement, { [f.dataset.field]: checkParty(read()).errors[f.dataset.field] }, f);
-  remember(); draw();
+  if (e.target.name === 'branch' || e.target.name === 'day') { times(); if (branch(e.target.value)) myBranch(e.target.value); }
+  again(e.target); save(); draw();
 });
-$('back').addEventListener('click', () => history.length > 1 && at() > 1 ? history.back() : go(step - 1));
+const again = t => { const f = t.closest('.bad'); if (f) tell(form, checkParty(read()).errors, f.parentElement, false); }; // A note goes as soon as it is put right.
+$('back').addEventListener('click', () => { if (!isBusy(next)) history.back(); });
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  if ($('next').getAttribute('aria-disabled') === 'true') return;
+  if (isBusy(next)) return;
   const p = read(), { errors, clean } = checkParty(p);
-  if (!tell(form, errors, steps[step - 1])) return;
-  if (step < LAST) { reached = Math.max(reached, step + 1); track('party_step', { step: step + 1 }); remember(); go(step + 1); return; }
-  const early = steps.findIndex(s => [...s.querySelectorAll('[data-field]')].some(f => errors[f.dataset.field])) + 1;
-  if (early) { go(early); setTimeout(() => tell(form, errors, steps[early - 1]), 50); return; }
-  if (!server) { done(clean, null); return; }
-  busy($('next'), true, 'Sending…'); failed();
-  try { const { ref } = await api('POST', '/party', { ...p, source: source() }); done(clean, ref); } catch (err) {
-    if (err.errors && !tell(form, err.errors)) return;
-    failed(err.error ?? 'That did not work.');
-    $('failed').append(' ', el('a', { href: whatsapp(clean) }, 'Send it on WhatsApp instead'));
-  } finally { busy($('next'), false); $('next').setAttribute('aria-disabled', 'false'); }
-});
-
-const whatsapp = (p, ref) => 'https://wa.me/971800672643?text=' + encodeURIComponent(partyWords(p, ref));
-function done(p, ref) {
-  const box = $('sent'), b = branch(p.branch), link = el('a', { className: 'btn', href: whatsapp(p, ref), target: '_blank', rel: 'noopener' }, ref ? 'Send it on WhatsApp too' : 'Open WhatsApp and send');
-  if (ref) {
-    track('generate_lead', { form: 'birthday', branch: p.branch, children: p.children });
-    box.replaceChildren(el('h2', { tabIndex: -1 }, 'We have your request'), el('p', { className: 'lead' }, `Thank you, ${p.name.split(' ')[0]}. This is not a booking yet.`),
-      el('ol', {}, el('li', {}, `${b ? `${b.name} checks` : 'We find a branch and check'} the party room for ${sayDay(p.day, { year: undefined })}.`), el('li', {}, `We ${p.reply === 'call' ? 'call you' : 'write to you on WhatsApp'} on ${p.mobile} with the price.`), el('li', {}, 'Once we have confirmed the date and received the deposit, it is yours.')),
-      el('p', {}, 'Your number: ', el('strong', {}, ref)), ...(DEMO ? [el('p', { className: 'hint' }, 'This is a preview: nothing was sent.')] : []), el('p', { className: 'acts' }, el('a', { className: 'btn plain', href: '../' }, 'Back to birthdays')));
-    keep('ow-party', null);
-  } else {
-    link.addEventListener('click', () => track('generate_lead', { form: 'birthday', branch: p.branch, children: p.children, method: 'whatsapp' }), { once: true });
-    const copy = el('button', { type: 'button', className: 'btn plain' }, 'Copy the text');
-    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(partyWords(p)); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select the text and copy it'; } });
-    const change = el('button', { type: 'button', className: 'link' }, 'Change something'); change.addEventListener('click', () => { box.hidden = true; form.hidden = false; show(step); });
-    box.replaceChildren(el('h2', { tabIndex: -1 }, 'One tap left'), el('p', { className: 'lead' }, 'Nothing is sent yet. WhatsApp opens with your request already written: press send there.'), el('p', { className: 'acts' }, link, copy), el('pre', {}, partyWords(p)),
-      el('p', { className: 'hint' }, 'No WhatsApp? Call ', el('a', { href: 'tel:800672643' }, '800 ORANGE'), ' and read it out. The date is yours once the branch has confirmed it and received the deposit.'), change);
+  if (step === 1) {
+    if (!tell(form, errors, steps[0])) return;
+    track('party_step', { step: 2 }); if (branch(p.branch)) myBranch(p.branch); history.pushState({ step: 2 }, ''); show(2); save(); return;
   }
-  form.hidden = true; box.hidden = false; box.querySelector('h2').focus({ preventScroll: true }); scrollTo(0, 0);
+  if (Object.keys(errorsIn(1)).length) { history.back(); setTimeout(() => tell(form, errors, steps[0]), 80); return; }
+  if (!tell(form, errors, steps[1])) return;
+  busy(next, true, 'Sending…'); failed();
+  try {
+    if (!(await can()).server) { bySelf(clean); return; }
+    const { ref } = await api('POST', '/party', { ...p, key, source: source() });
+    if (!p.website) track('generate_lead', { form: 'birthday', branch: p.branch, children: p.children, transaction_id: ref });
+    keep('ow-party', null); keep('ow-asked', { ref, ...clean, at: Date.now() }); thanks({ ref, ...clean });
+  } catch (err) {
+    busy(next, false);
+    if (err.errors && Object.keys(errorsIn(1)).length + Object.keys(err.errors).filter(k => steps[0].querySelector(`[data-field="${k}"]`)).length) { history.back(); setTimeout(() => tell(form, err.errors), 80); return; }
+    if (err.errors && !tell(form, err.errors)) return;
+    failed(err.error ?? 'That did not work.'); $('failed').append(' ', el('a', { href: whatsapp(clean), target: '_blank', rel: 'noopener' }, 'Send it on WhatsApp instead'));
+  } finally { busy(next, false); }
+});
+$('wa').addEventListener('click', () => track('generate_lead', { form: 'birthday', branch: read().branch, method: 'whatsapp' }));
+
+function whatsapp(p, ref) { return 'https://wa.me/971800672643?text=' + encodeURIComponent(partyWords(p, ref)); }
+const over = (...inside) => { sent = true; const box = $('sent'); put(box, inside); form.hidden = true; box.hidden = false; box.querySelector('h2').focus({ preventScroll: true }); scrollTo(0, 0); };
+function thanks(p) {
+  const b = branch(p.branch), first = p.name.split(' ')[0];
+  over(el('h2', { tabIndex: -1 }, 'We have your request'), el('p', { className: 'lead' }, `Thank you, ${first}. This is not a booking yet.`),
+    el('ol', {}, el('li', {}, `${b ? `${b.name} checks` : 'We find a branch and check'} the party room for ${sayDay(p.day, { year: undefined })}.`), el('li', {}, `We send the price to ${p.mobile} on WhatsApp.`), el('li', {}, 'Once we have confirmed the date and received the deposit, it is yours.')),
+    el('p', {}, 'Your reference: ', el('strong', {}, p.ref)), DEMO && el('p', { className: 'hint' }, 'This is a preview. You find this request in the control room, under Parties.'),
+    el('p', { className: 'acts' }, el('a', { className: 'btn plain', href: whatsapp(p, p.ref), target: '_blank', rel: 'noopener' }, 'Add something on WhatsApp'), el('a', { className: 'more', href: '../' }, 'Back to birthdays')));
+}
+function bySelf(p) { // There is no server: it goes from their own WhatsApp.
+  const link = el('a', { className: 'btn', href: whatsapp(p), target: '_blank', rel: 'noopener' }, 'Open WhatsApp and send'), copy = el('button', { type: 'button', className: 'btn plain' }, 'Copy the text'), change = el('button', { type: 'button', className: 'link' }, 'Change something');
+  link.addEventListener('click', () => track('generate_lead', { form: 'birthday', branch: p.branch, method: 'whatsapp' }), { once: true });
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(partyWords(p)); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select the text and copy it'; } });
+  change.addEventListener('click', () => { sent = false; $('sent').hidden = true; form.hidden = false; show(2); });
+  over(el('h2', { tabIndex: -1 }, 'One tap left'), el('p', { className: 'lead' }, 'Nothing is sent yet. WhatsApp opens with your request already written: press send there.'), el('p', { className: 'acts' }, link, copy), el('pre', {}, partyWords(p)), el('p', { className: 'hint' }, 'No WhatsApp? Call ', el('a', { href: 'tel:800672643' }, '800 ORANGE'), ' and read it out. The date is yours once the branch has confirmed it and received the deposit.'), change);
 }
 
-// ---- the start
-const { first, last } = partyDays(new Date());
+// ---- the start. What was typed comes back after a reload. A link such as #jbr or #space chooses for them, once.
+const kept = keep('ow-party'), wish = mark(), { first, last } = partyDays(new Date()), key = kept?.key ?? crypto.randomUUID?.() ?? String(Math.random()).slice(2);
 $('day').min = first; $('day').max = last;
-const kept = keep('ow-party');
-if (kept) { fill(kept); reached = Math.min(LAST, kept.reached ?? 1); }
-const wish = decodeURIComponent(location.hash.slice(1));
-if (branch(wish)?.parties !== false && branch(wish)) fill({ branch: wish }); else if (name(PARTY.themes, wish)) fill({ theme: wish }); else if (name(PARTY.packages, wish)) fill({ pack: wish });
-steppers(form, () => { remember(); draw(); const f = form.querySelector('.bad'); if (f) tell(form, checkParty(read()).errors, steps[step - 1]); });
+if (hostsParties(branch(myBranch()))) fill({ branch: myBranch() });
+if (kept) fill(kept);
+if (wish && wish !== kept?.wish) { if (hostsParties(branch(wish))) fill({ branch: wish }); else if (name(PARTY.themes, wish)) fill({ theme: wish }); else if (name(PARTY.packages, wish)) { fill({ pack: wish }); $('extra').open = true; } }
+steppers(form, i => { again(i); save(); draw(); });
 times(); if (kept?.time) fill({ time: kept.time });
-$('day').addEventListener('change', () => { const p = read(), b = branch(p.branch); if (b && p.day) { const [a, z] = openOn(b, p.day); $('day-hint').dataset.open = `${clock(a)} to ${clock(z)}`; } });
-const { server } = await can();
+if (!kept?.language && /^ar\b/.test(navigator.language)) fill({ language: 'ar' });
+document.querySelector('.reel :checked')?.closest('label').scrollIntoView({ block: 'nearest', inline: 'center' });
+const asked = keep('ow-asked'), reload = /reload|back/.test(performance.getEntriesByType?.('navigation')[0]?.type);
 form.hidden = false;
-show(at(), false);
+const two = kept?.step === 2 && history.state?.step === 2 && !Object.keys(errorsIn(1)).length;
+if (!two) history.replaceState({ step: 1 }, '');
+if (reload && asked && !kept) thanks(asked); else show(two ? 2 : 1, false);
+can().catch(() => {}); // Asked ahead of time, so that sending is quick.
+document.fonts?.ready.then(() => write(read()));

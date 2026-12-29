@@ -62,7 +62,7 @@ export class Files {
       file.got = 0;
       file.map = file.bytes = null;
       file.state = 'failed';
-      if (file.tries < 4) setTimeout(() => { if (!signal.aborted && file.state === 'failed') { file.state = 'idle'; this.load(); } }, 2500 * (file.tries - 1));
+      if (file.tries < 14) setTimeout(() => { if (!signal.aborted && file.state === 'failed') { file.state = 'idle'; this.load(); } }, file.tries < 4 ? 2500 * (file.tries - 1) : 12e3); // Not every phone says when its signal is back.
       else console.warn(err);
     }
     this.changed(file);

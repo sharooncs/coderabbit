@@ -14,4 +14,4 @@ export function same(a, b) {
 export const secret = (n = 24) => base64(crypto.getRandomValues(new Uint8Array(n)));
 // Codes people may have to read out: no I, L, O or U. 40 bits.
 export const code = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[b & 31]).join('');
-export const digits = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+export function digits() { let n; do n = crypto.getRandomValues(new Uint32Array(1))[0]; while (n >= 4294e6); return String(n % 1e6).padStart(6, '0'); }

@@ -1,9 +1,6 @@
-# Everyone is welcome, and so are the crawlers of search engines and AI assistants.
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /staff/
-Disallow: /passes/my/
 
 # Named as well, because some of them only look for their own name.
 User-agent: OAI-SearchBot
@@ -24,7 +21,5 @@ User-agent: DuckAssistBot
 User-agent: MistralAI-User
 Allow: /
 Disallow: /api/
-Disallow: /staff/
-Disallow: /passes/my/
 
 Sitemap: https://orangewheels.com/sitemap.xml

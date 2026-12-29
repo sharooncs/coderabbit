@@ -15,12 +15,13 @@
 <link rel="preload" href="../assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../css/site.css">
 <link rel="stylesheet" href="../css/pages.css">
-<noscript><style>#more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<script>addEventListener('error', e => { if (//js/w+.js$/.test(e.target.src ?? '')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
 </head>
 <body class="inner-page tool desk">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top" id="top">
-  <a class="logo" href="../" aria-label="Orange Wheels, home"><img src="../assets/logo.svg" alt="" width="132" height="70"></a>
+  <a class="logo" href="../" aria-label="Orange Wheels, home"><img src="../assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
   <nav aria-label="Main">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
     <div class="links" id="links">
@@ -34,7 +35,7 @@
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
     <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
-    <a class="btn book" href="../birthdays/book/">Book a party</a>
+    <a class="btn book" href="../birthdays/book/">Plan a party</a>
   </nav>
 </header>
 <main id="main" tabindex="-1">
@@ -42,9 +43,9 @@
   <p class="failed" id="failed" role="alert" hidden></p>
   <form id="enter" novalidate hidden><div class="field" data-field="branch"><label for="branch">Branch</label><select id="branch"><option value="">Choose a branch</option><optgroup label="Abu Dhabi"><option value="al-raha-mall">Al Raha Mall</option><option value="al-wahda-mall">Al Wahda Mall</option><option value="reem-mall">Reem Mall</option><option value="al-ain-tower">Al Ain Tower</option></optgroup><optgroup label="Dubai"><option value="circle-mall">Circle Mall</option><option value="palm-jumeirah-mall">Palm Jumeirah Mall</option><option value="town-centre-jumeirah">Town Centre Jumeirah</option><option value="nad-al-sheba-mall">Nad Al Sheba Mall</option><option value="dubai-mall-zabeel">Dubai Mall Zabeel</option><option value="jbr">JBR</option></optgroup><optgroup label="Sharjah"><option value="al-mamsha">Al Mamsha</option></optgroup></select><p class="wrong" id="branch-wrong" hidden></p></div><div class="field" data-field="pin"><label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-describedby="pin-wrong"><p class="wrong" id="pin-wrong" hidden></p></div><button class="btn" type="submit">Open the desk</button></form>
   <section id="desk" hidden><p class="at"><strong id="at"></strong> <button type="button" class="link" id="leave">Close the desk</button></p>
+    <section id="found" aria-live="assertive" tabindex="-1"></section>
     <div class="camera"><video id="video" playsinline muted hidden></video><button type="button" class="btn" id="camera">Scan with the camera</button></div>
-    <form id="typed" novalidate><div class="field" data-field="code"><label for="code">Or scan with a hand scanner, or type the code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="OW-XXXXXXXX" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn line" type="submit">Look up</button></form>
-    <section id="found" aria-live="assertive" tabindex="-1"></section></section></div>
+    <form id="typed" novalidate><div class="field" data-field="code"><label for="code">Or scan with a hand scanner, or type the code</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="OW-XXXXXXXX" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn line" type="submit">Look up</button></form></section></div>
 </main>
 <footer>
   <div class="foot">
@@ -52,7 +53,7 @@
     <nav aria-label="Pages"><a href="../locations/">Locations</a> <a href="../prices/">Prices</a> <a href="../whats-on/">What’s on</a> <a href="../birthdays/">Birthdays</a> <a href="../membership/">Membership</a> <a href="../questions/">Questions</a> <a href="../schools/">School visits</a></nav>
     <nav aria-label="Contact and social"><a href="../contact/">Contact</a> <a href="https://wa.me/971800672643">WhatsApp</a> <a href="https://instagram.com/orangewheelsuae">Instagram</a> <a href="https://facebook.com/orangewheelsuae">Facebook</a> <a href="https://tiktok.com/@orangewheelsuae">TikTok</a></nav>
     <nav aria-label="More"><a href="../about/">About us</a> <a href="https://ideacrate.keka.com/careers">Careers</a> <a href="../privacy/">Privacy</a> <a href="https://orangewheels.com/terms-and-conditions">Terms</a> <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
-    <p class="small">Orange Wheels Kids Games Hall LLC, Dubai Branch 2026. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
+    <p class="small">© 2026 Orange Wheels Kids Games Hall LLC, Dubai Branch. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
   </div>
 </footer>
 <script type="module" src="../js/desk.js"></script>

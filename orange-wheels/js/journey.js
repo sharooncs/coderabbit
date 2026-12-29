@@ -124,7 +124,7 @@ export function journey() {
   }
   function go(i) {
     stop();
-    hold = false;
+    hold = flung = false; // A tap below the walk is no fling: the jump that follows is ours.
     heads[i].focus({ preventScroll: true });
     if (away) scrollTo(0, pageY(stops[i])); // From further down the page there is nothing to walk past.
     else walk(i);
@@ -236,7 +236,9 @@ export function journey() {
     const next = dir > 0 ? stops.findIndex(s => s > at + 0.02) : stops.findLastIndex(s => s < at - 0.02);
     if (next < 0) { walk(dir > 0 ? LAST : 0); return; }
     // Already on the way: a swipe asks for the room after the next one, or for more speed if the walk goes further anyway.
-    if (walking && dir === way) walk(clamp(heading === next ? next + dir : heading, 0, LAST), 1.7);
+    // The finger may have pushed the camera past the room it was on its way to. That one is behind it now.
+    const beyond = (heading - next) * dir;
+    if (walking && dir === way) walk(clamp(beyond === 0 ? next + dir : beyond > 0 ? heading : next, 0, LAST), 1.7);
     else walk(next);
   }
 
@@ -277,7 +279,7 @@ export function journey() {
     const i = rooms.findIndex(r => r.contains(e.target));
     if (i < 0 || heads.includes(e.target) || !e.target.matches(':focus-visible') || Math.abs(here() - stops[i]) < 0.1) return;
     stop();
-    walk(i);
+    walk(i, 2.5); // Briskly: whoever tabs is waiting to see where they are.
   });
 
   // So does a word found by searching the page.
@@ -444,6 +446,8 @@ export function journey() {
   });
   document.addEventListener('visibilitychange', () => sound.hush(document.hidden).then(on => button.setAttribute('aria-pressed', on)));
   addEventListener('online', () => film.retry());
+  // Back from another page: whoever left in the middle of the tour finds themselves between two rooms.
+  addEventListener('pageshow', () => setTimeout(() => { if (!drive && !finger && !away) { touched = performance.now(); carryOn(true); } }, 500));
   new ResizeObserver(measure).observe(screen);
   addEventListener('resize', () => { turned = performance.now(); });
   box.style.setProperty('--length', END);

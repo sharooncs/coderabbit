@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <title>Buy a play pass online | Orange Wheels</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Buy Stay N Play online, show the QR code at the desk and go straight in. Choose a branch, a day and a rough time. Good all that day.">
+<meta name="description" content="Buy Stay N Play online, show the QR code at the desk and go straight in. Good all day at the branch you choose.">
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Orange Wheels"><meta property="og:locale" content="en_AE">
-<meta property="og:title" content="Buy a play pass online | Orange Wheels"><meta property="og:description" content="Buy Stay N Play online, show the QR code at the desk and go straight in. Choose a branch, a day and a rough time. Good all that day."><meta property="og:url" content="https://orangewheels.com/passes/">
+<meta property="og:title" content="Buy a play pass online | Orange Wheels"><meta property="og:description" content="Buy Stay N Play online, show the QR code at the desk and go straight in. Good all day at the branch you choose."><meta property="og:url" content="https://orangewheels.com/passes/">
 <meta property="og:image" content="https://orangewheels.com/assets/share/front.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#d5381b">
@@ -15,12 +15,13 @@
 <link rel="preload" href="../assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../css/site.css">
 <link rel="stylesheet" href="../css/pages.css">
-<noscript><style>#more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<script>addEventListener('error', e => { if (//js/w+.js$/.test(e.target.src ?? '')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
 </head>
 <body class="inner-page tool">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top" id="top">
-  <a class="logo" href="../" aria-label="Orange Wheels, home"><img src="../assets/logo.svg" alt="" width="132" height="70"></a>
+  <a class="logo" href="../" aria-label="Orange Wheels, home"><img src="../assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
   <nav aria-label="Main">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
     <div class="links" id="links">
@@ -34,37 +35,36 @@
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
     <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
-    <a class="btn book" href="../birthdays/book/">Book a party</a>
+    <a class="btn book" href="../birthdays/book/">Plan a party</a>
   </nav>
 </header>
 <main id="main" tabindex="-1">
-<div class="planner">
+<div class="planner shop">
 <div class="ask">
-  <h1>Pay now, walk straight in</h1>
-  <p class="lead">Buy your play pass here, show the code at the desk and get your wristbands. Have one already? <a href="../passes/my/">My passes</a></p>
+  <h1 data-e="WORDS/passes-title">Pay now, walk straight in</h1>
+  <p class="lead">Show the code at the desk and get your wristbands. <a href="../passes/my/">My passes</a></p>
   <noscript><p>Buying online needs JavaScript. You can always pay at the desk: walk in, there is no need to book.</p></noscript>
   <p class="closed" id="closed" hidden>Passes are not on sale online yet. Walk in as usual and pay at the desk: <a href="../locations/">find your nearest branch</a>.</p>
   <p class="failed" id="failed" role="alert" hidden></p>
   <form id="shop" novalidate hidden>
-    <div class="field" data-field="branch"><label for="branch">Branch</label><select id="branch" name="branch" aria-describedby="branch-wrong"><option value="">Choose a branch</option><optgroup label="Abu Dhabi"><option value="al-raha-mall">Al Raha Mall</option><option value="al-wahda-mall">Al Wahda Mall</option><option value="reem-mall">Reem Mall</option><option value="al-ain-tower">Al Ain Tower</option></optgroup><optgroup label="Dubai"><option value="circle-mall">Circle Mall</option><option value="palm-jumeirah-mall">Palm Jumeirah Mall</option><option value="town-centre-jumeirah">Town Centre Jumeirah</option><option value="nad-al-sheba-mall">Nad Al Sheba Mall</option><option value="dubai-mall-zabeel">Dubai Mall Zabeel</option><option value="jbr">JBR</option></optgroup><optgroup label="Sharjah"><option value="al-mamsha">Al Mamsha</option></optgroup></select><p class="wrong" id="branch-wrong" hidden></p></div>
-    <fieldset class="field" data-field="day"><legend>Day</legend><div class="chips" id="days"></div><input id="day" name="day" type="date" aria-label="Another day" hidden><p class="wrong" id="day-wrong" hidden></p></fieldset>
-    <fieldset class="field" data-field="part"><legend>Roughly when?</legend><p class="hint">Only a guide for us. Your pass is good all day while we are open.</p><div class="chips" id="parts"></div><p class="wrong" id="part-wrong" hidden></p></fieldset>
-    <fieldset class="field" data-field="items"><legend>Who is coming?</legend><ul class="basket"><li><span><strong>Two hours</strong> for a child of 18 months or more, AED&nbsp;125</span><span class="stepper"><button type="button" data-less="play-2h" aria-label="One less: Two hours">−</button><input id="play-2h" name="play-2h" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" data-max="10" aria-describedby="play-2h-wrong"><button type="button" data-plus="play-2h" aria-label="One more: Two hours">+</button></span></li><li><span><strong>Half day</strong> for a child of 18 months or more, AED&nbsp;210</span><span class="stepper"><button type="button" data-less="play-half" aria-label="One less: Half day">−</button><input id="play-half" name="play-half" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" data-max="10" aria-describedby="play-half-wrong"><button type="button" data-plus="play-half" aria-label="One more: Half day">+</button></span></li><li><span><strong>Full day</strong> for a child of 18 months or more, AED&nbsp;265</span><span class="stepper"><button type="button" data-less="play-full" aria-label="One less: Full day">−</button><input id="play-full" name="play-full" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" data-max="10" aria-describedby="play-full-wrong"><button type="button" data-plus="play-full" aria-label="One more: Full day">+</button></span></li><li><span><strong>17 months and under, two hours</strong> AED&nbsp;65</span><span class="stepper"><button type="button" data-less="baby-2h" aria-label="One less: 17 months and under, two hours">−</button><input id="baby-2h" name="baby-2h" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" data-max="10" aria-describedby="baby-2h-wrong"><button type="button" data-plus="baby-2h" aria-label="One more: 17 months and under, two hours">+</button></span></li><li><span><strong>Additional adult</strong> on top of the one with each child, AED&nbsp;27</span><span class="stepper"><button type="button" data-less="adult" aria-label="One less: Additional adult">−</button><input id="adult" name="adult" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" data-max="10" aria-describedby="adult-wrong"><button type="button" data-plus="adult" aria-label="One more: Additional adult">+</button></span></li></ul><p class="wrong" id="items-wrong" hidden></p></fieldset>
-    <div class="field" data-field="name"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" maxlength="80" aria-describedby="name-wrong"><p class="wrong" id="name-wrong" hidden></p></div>
-      <div class="field" data-field="mobile"><label for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" autocomplete="tel" maxlength="24" placeholder="050 123 4567" aria-describedby="mobile-wrong"><p class="wrong" id="mobile-wrong" hidden></p></div>
-      <div class="field" data-field="email"><label for="email">Email</label><p class="hint" id="email-hint">Your pass is sent here.</p><input id="email" name="email" type="email" autocomplete="email" maxlength="120" aria-describedby="email-wrong"><p class="wrong" id="email-wrong" hidden></p></div>
-    <div class="field" data-field="agreed"><label class="check"><input type="checkbox" id="agreed" name="agreed" aria-describedby="agreed-wrong"> <span>I have read the <a href="#rules">pass rules</a> and the <a href="https://orangewheels.com/terms-and-conditions">terms</a></span></label><p class="wrong" id="agreed-wrong" hidden></p></div>
-    <label class="check"><input type="checkbox" name="news"> <span>Tell me about offers and events now and then. I can stop it at any time.</span></label>
-    <div class="moves"><p class="total">Total <strong id="total">AED 0</strong></p><button type="submit" class="btn" id="pay">Pay</button></div>
-    <p class="hint">You pay on the payment provider’s own secure page. We never see your card. <a href="../privacy/">How we handle your details</a>.</p>
+    <div class="field" data-field="branch"><label for="branch">Where</label><select id="branch" name="branch" aria-required="true" aria-describedby="branch-wrong"><option value="">Choose a branch</option><optgroup label="Abu Dhabi"><option value="al-raha-mall">Al Raha Mall</option><option value="al-wahda-mall">Al Wahda Mall</option><option value="reem-mall">Reem Mall</option><option value="al-ain-tower">Al Ain Tower</option></optgroup><optgroup label="Dubai"><option value="circle-mall">Circle Mall</option><option value="palm-jumeirah-mall">Palm Jumeirah Mall</option><option value="town-centre-jumeirah">Town Centre Jumeirah</option><option value="nad-al-sheba-mall">Nad Al Sheba Mall</option><option value="dubai-mall-zabeel">Dubai Mall Zabeel</option><option value="jbr">JBR</option></optgroup><optgroup label="Sharjah"><option value="al-mamsha">Al Mamsha</option></optgroup></select><p class="wrong" id="branch-wrong" hidden></p></div>
+    <fieldset class="field" data-field="day" aria-describedby="day-wrong"><legend>Day</legend><div class="chips" id="days"></div><input id="day" name="day" type="date" aria-label="Another day" hidden><p class="wrong" id="day-wrong" hidden></p></fieldset>
+    <fieldset class="field" data-field="long" aria-describedby="long-wrong"><legend>How long</legend><div class="chips wide"><label><input type="radio" name="long" value="play-2h" checked><span>Two hours<small>AED&nbsp;125</small></span></label><label><input type="radio" name="long" value="play-half"><span>Half day<small>AED&nbsp;210</small></span></label><label><input type="radio" name="long" value="play-full"><span>Full day<small>AED&nbsp;265</small></span></label></div><p class="wrong" id="long-wrong" hidden></p></fieldset>
+    <fieldset class="field" data-field="items" aria-describedby="items-wrong"><legend>Who</legend>
+      <div class="field row" data-field="kids"><label for="kids">Children <small>18 months or more</small></label><span class="stepper"><button type="button" data-less="kids" aria-label="One less: children">−</button><input id="kids" name="kids" type="text" inputmode="numeric" autocomplete="off" value="1" data-min="0" data-max="10" aria-describedby="kids-wrong"><button type="button" data-plus="kids" aria-label="One more: children">+</button></span><p class="wrong" id="kids-wrong" hidden></p></div>
+      <div class="field row" data-field="babies"><label for="babies">Babies <small>17 months and under, two hours, AED&nbsp;65</small></label><span class="stepper"><button type="button" data-less="babies" aria-label="One less: babies">−</button><input id="babies" name="babies" type="text" inputmode="numeric" autocomplete="off" value="0" data-min="0" data-max="10" aria-describedby="babies-wrong"><button type="button" data-plus="babies" aria-label="One more: babies">+</button></span><p class="wrong" id="babies-wrong" hidden></p></div>
+      <div class="field row" data-field="extra"><label for="extra">Extra adults <small>AED&nbsp;27 each. One comes in with each child</small></label><span class="stepper"><button type="button" data-less="extra" aria-label="One less: extra adults">−</button><input id="extra" name="extra" type="text" inputmode="numeric" autocomplete="off" value="0" data-min="0" data-max="10" aria-describedby="extra-wrong"><button type="button" data-plus="extra" aria-label="One more: extra adults">+</button></span><p class="wrong" id="extra-wrong" hidden></p></div>
+      <p class="wrong" id="items-wrong" hidden></p></fieldset>
+    <div class="paybar"><p class="total"><span class="sr">Total</span> <strong id="total" aria-live="polite">AED 0</strong> <small id="what"></small></p><button type="submit" class="btn" id="pay">Pay</button></div>
+    <p class="hint">By paying you accept the <a href="#rules">pass rules</a> and the <a href="https://orangewheels.com/terms-and-conditions">terms</a>. You pay on the payment provider’s own secure page, by card, Apple Pay or Google Pay. We never see your card.</p>
   </form>
 </div>
 <aside class="side rules" id="rules" tabindex="-1"><h2>Pass rules</h2>
-  <ul class="ticks"><li>Good on the day you chose, at the branch you chose, for as long as it is open</li><li>Show the QR code at the desk. Each child gets a wristband</li><li>Not everyone there yet? We only count those who come in</li><li>An adult stays with the children. For Drop N Shop, ask at the desk</li><li>Need another day? Message us before it starts</li></ul>
-  <h3 class="quiet">Questions</h3><details><summary>How do play passes work?</summary><p>Choose a branch and a day, pay online, and you get a QR code. Show it at the desk and we hand you the wristbands. The pass is good all day during opening hours: the time you pick is only a guide.</p></details>
-    <details><summary>Can somebody else use my pass?</summary><p>Yes. Anyone who shows the code can use it, once. So only send it to the person who is bringing the children.</p></details>
-    <details><summary>What if not all of us come?</summary><p>We only count the children and adults who come in. The rest stay on the pass until the end of that day.</p></details>
-    <details><summary>Can I buy Drop N Shop online?</summary><p>Not yet. We first need to check your child’s age and who will pick them up, so that is done at the desk.</p></details>
+  <ul class="ticks" data-e="WORDS/pass-rules"><li>Come at any time on your day, while your branch is open. Your play time starts when you come in</li><li>Show the QR code at the desk. Each child gets a wristband</li><li>Not everyone there yet? We only count those who come in</li><li>An adult stays with the children. For Drop N Shop, ask at the desk</li><li>Need another day? Message us before it starts</li></ul>
+  <h3 class="quiet">Questions</h3><details data-e="FAQ/pass-how"><summary>How do play passes work?</summary><p>Choose a branch and a day, pay online, and you get a QR code. Show it at the desk and we hand you the wristbands. The pass is good all that day, during opening hours.</p></details>
+    <details data-e="FAQ/pass-other"><summary>Can somebody else use my pass?</summary><p>Yes. Anyone who shows the code can use it, once. So only send it to the person who is bringing the children.</p></details>
+    <details data-e="FAQ/pass-part"><summary>What if not all of us come?</summary><p>We only count the children and adults who come in. The rest stay on the pass until the end of that day.</p></details>
+    <details data-e="FAQ/pass-drop"><summary>Can I buy Drop N Shop online?</summary><p>Not yet. We first need to check your child’s age and who will pick them up, so that is done at the desk.</p></details>
 </aside>
 </div>
 </main>
@@ -74,7 +74,7 @@
     <nav aria-label="Pages"><a href="../locations/">Locations</a> <a href="../prices/">Prices</a> <a href="../whats-on/">What’s on</a> <a href="../birthdays/">Birthdays</a> <a href="../membership/">Membership</a> <a href="../questions/">Questions</a> <a href="../schools/">School visits</a></nav>
     <nav aria-label="Contact and social"><a href="../contact/">Contact</a> <a href="https://wa.me/971800672643">WhatsApp</a> <a href="https://instagram.com/orangewheelsuae">Instagram</a> <a href="https://facebook.com/orangewheelsuae">Facebook</a> <a href="https://tiktok.com/@orangewheelsuae">TikTok</a></nav>
     <nav aria-label="More"><a href="../about/">About us</a> <a href="https://ideacrate.keka.com/careers">Careers</a> <a href="../privacy/">Privacy</a> <a href="https://orangewheels.com/terms-and-conditions">Terms</a> <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
-    <p class="small">Orange Wheels Kids Games Hall LLC, Dubai Branch 2026. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
+    <p class="small">© 2026 Orange Wheels Kids Games Hall LLC, Dubai Branch. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
   </div>
 </footer>
 <script type="module" src="../js/passes.js"></script>

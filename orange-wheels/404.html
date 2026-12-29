@@ -15,12 +15,13 @@
 <link rel="preload" href="/assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/pages.css">
-<noscript><style>#more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<noscript><style>.inner-page { padding-top: 0 !important; } #more { display: none !important; } .links { display: contents !important; } .top { position: static !important; flex-wrap: wrap; } .top nav, .links { flex-wrap: wrap; }</style></noscript>
+<script>addEventListener('error', e => { if (//js/w+.js$/.test(e.target.src ?? '')) for (const n of document.querySelectorAll('noscript')) n.outerHTML = n.textContent; }, true); // Something did not load: the page as it is without scripts.</script>
 </head>
 <body class="inner-page">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top" id="top">
-  <a class="logo" href="/" aria-label="Orange Wheels, home"><img src="/assets/logo.svg" alt="" width="132" height="70"></a>
+  <a class="logo" href="/" aria-label="Orange Wheels, home"><img src="/assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
   <nav aria-label="Main">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
     <div class="links" id="links">
@@ -34,7 +35,7 @@
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
     <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
-    <a class="btn book" href="/birthdays/book/">Book a party</a>
+    <a class="btn book" href="/birthdays/book/">Plan a party</a>
   </nav>
 </header>
 <main id="main" tabindex="-1">
@@ -46,9 +47,10 @@
     <nav aria-label="Pages"><a href="/locations/">Locations</a> <a href="/prices/">Prices</a> <a href="/whats-on/">What’s on</a> <a href="/birthdays/">Birthdays</a> <a href="/membership/">Membership</a> <a href="/questions/">Questions</a> <a href="/schools/">School visits</a></nav>
     <nav aria-label="Contact and social"><a href="/contact/">Contact</a> <a href="https://wa.me/971800672643">WhatsApp</a> <a href="https://instagram.com/orangewheelsuae">Instagram</a> <a href="https://facebook.com/orangewheelsuae">Facebook</a> <a href="https://tiktok.com/@orangewheelsuae">TikTok</a></nav>
     <nav aria-label="More"><a href="/about/">About us</a> <a href="https://ideacrate.keka.com/careers">Careers</a> <a href="/privacy/">Privacy</a> <a href="https://orangewheels.com/terms-and-conditions">Terms</a> <button type="button" class="link" data-choices hidden>Cookie choices</button></nav>
-    <p class="small">Orange Wheels Kids Games Hall LLC, Dubai Branch 2026. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
+    <p class="small">© 2026 Orange Wheels Kids Games Hall LLC, Dubai Branch. The film, the pictures and the people in them are computer-generated, modelled on our real play areas. Every branch is laid out a little differently.</p>
   </div>
 </footer>
+<nav class="dock" aria-label="Quick actions"><a href="/locations/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Find us</a><a href="tel:800672643"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A2 2 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6a2 2 0 0 1 2-2Z"/></svg>Call</a><a href="/birthdays/book/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M5 20v-7h14v7M5 16c2.300 1.600 4.700 1.600 7 0 2.300 1.600 4.700 1.600 7 0M12 13V9M12 5.500v.500"/></svg>Plan a party</a></nav>
 <script type="module" src="/js/page.js"></script>
 </body>
 </html>
