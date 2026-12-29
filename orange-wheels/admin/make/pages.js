@@ -200,7 +200,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
       ${row('extra', 'Extra adults', `${aed(adult.price)} each. One comes in with each child`, stepper('extra', 0, most, 'extra adults'))}
       <p class="wrong" id="items-wrong" hidden></p></fieldset>
     <div class="paybar"><p class="total"><span class="sr">Total</span> <strong id="total" aria-live="polite">AED 0</strong> <small id="what"></small></p><button type="submit" class="btn" id="pay">Pay</button></div>
-    <p class="hint">By paying you accept the <a href="#rules">pass rules</a> and the <a href="${termsLink(d)}">terms</a>. You pay on the payment provider’s own secure page, by card, Apple Pay or Google Pay. We never see your card.</p>
+    <p class="hint">A pass can be moved to another day, but not refunded. By paying you accept the <a href="#rules">pass rules</a> and the <a href="${termsLink(d)}">terms</a>. You pay on the payment provider’s own secure page, by card, Apple Pay or Google Pay. We never see your card.</p>
   </form>
 </div>
 <aside class="side rules" id="rules" tabindex="-1"><h2>Pass rules</h2>
@@ -372,7 +372,7 @@ ${promo}`,
 }
 
 // ---------------------------------------------------------------- shared by all pages, and by the home page
-const RULES = 'Come at any time on your day, while your branch is open. Your play time starts when you come in\nShow the QR code at the desk. Each child gets a wristband\nNot everyone there yet? We only count those who come in\nAn adult stays with the children. For Drop N Shop, ask at the desk\nNeed another day? Message us before it starts';
+const RULES = 'Come at any time on your day, while your branch is open. Your play time starts when you come in\nShow the QR code at the desk. Each child gets a wristband\nNot everyone there yet? We only count those who come in\nAn adult stays with the children. For Drop N Shop, ask at the desk\nCan’t come that day? Message us before it begins, and we move your pass to another day or branch\nPasses are not refunded';
 const demoNote = '<aside class=\"demo-note\" aria-label=\"Preview\">Preview, with made-up payments. Also have a look at the <a href="/admin/">control room</a> and the <a href="/staff/">desk</a>.</aside>';
 const NOTHING = '<p class="lead">Nothing special is planned right now. Playing is always on: <a href="/locations/">find your nearest branch</a>.</p>';
 const mapLink = b => b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${b.city}`);

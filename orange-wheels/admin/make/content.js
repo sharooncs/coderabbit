@@ -98,7 +98,7 @@ export const CONTENT = {
   },
   EVENTS: [ // Each goes from the page by itself when it ends.
     { id: 'winter-camp', name: 'Winter camp', from: '2026-12-14', to: '2027-01-01', days: 'Monday to Friday', starts: '09:00', ends: '14:00', at: ['circle-mall', 'palm-jumeirah-mall', 'town-centre-jumeirah', 'nad-al-sheba-mall', 'reem-mall', 'al-wahda-mall', 'al-raha-mall', 'al-mamsha'],
-      text: 'Three weeks of making, experiments and discovery in Wheely’s Winter Studio, for ages 3 to 10.', act: 'Call 800 ORANGE for a place' },
+      text: 'Three weeks of making, experiments and discovery in Wheely’s Winter Studio, for ages 3 to 10. At Nad Al Sheba Mall and Al Mamsha the camp starts at 10am, and at Palm Jumeirah Mall it does so on Fridays.', act: 'Call 800 ORANGE for a place' },
     { id: 'lil-chef', name: 'Lil’ Chef: make your own pizza', from: '2026-12-31', to: '2026-12-31', starts: '16:00', ends: '18:00', price: 149, at: [],
       text: 'Little chefs make their own pizza at the Orange Café. Call to book and to check which branches are taking part.', act: 'Call 800 ORANGE to book' },
   ],
@@ -122,6 +122,7 @@ export const CONTENT = {
     { id: 'pass-how', about: 'pass', q: 'How do play passes work?', a: 'Choose a branch and a day, pay online, and you get a QR code. Show it at the desk and we hand you the wristbands. The pass is good all that day, during opening hours.' },
     { id: 'pass-other', about: 'pass', q: 'Can somebody else use my pass?', a: 'Yes. Anyone who shows the code can use it, once. So only send it to the person who is bringing the children.' },
     { id: 'pass-part', about: 'pass', q: 'What if not all of us come?', a: 'We only count the children and adults who come in. The rest stay on the pass until the end of that day.' },
+    { id: 'pass-change', about: 'pass', q: 'Can I change the day, or get my money back?', a: 'You can change the day. Message us on WhatsApp before your day begins, and we move the pass to another day or another branch. Passes are not refunded.' },
     { id: 'pass-drop', about: 'pass', q: 'Can I buy Drop N Shop online?', a: 'Not yet. We first need to check your child’s age and who will pick them up, so that is done at the desk.' },
     { id: 'party-book', about: 'party', q: 'How do I book a birthday party?', a: 'Send a request with the branch, the date and the number of children. The branch checks the party room and replies with the price. The date is yours once we have confirmed it and received the deposit.' },
     { id: 'party-few', about: 'party', q: 'How many children do I need for a party?', a: 'Packages start at {party-from} children. If you expect fewer, ask anyway and we will tell you what is possible.' },
