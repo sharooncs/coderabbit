@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Feedback on the test website</title>
+<link rel="icon" href="../assets/icon.svg">
+<link rel="stylesheet" href="../css/site.css">
+<link rel="stylesheet" href="list.css">
+</head>
+<body class="fb-list">
+<header><img src="../assets/logo.svg" alt="Orange Wheels" width="120" height="58"><h1>Feedback</h1><p id="sum" role="status">Loading</p></header>
+<main>
+  <form id="door" hidden><label for="code">Code</label><input id="code" type="password" autocomplete="current-password"><button>Open</button><p id="wrong" role="alert"></p></form>
+  <div id="bar" hidden><fieldset id="kinds"><legend class="fb-hide">Show</legend></fieldset><button id="copy" type="button">Copy everything for Claude</button></div>
+  <ol id="talks"></ol>
+</main>
+<script type="module" src="list.js"></script>
+</body>
+</html>
