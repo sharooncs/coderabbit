@@ -4,16 +4,18 @@ import { mostlyLatin } from './ruleset.js';
 export const $ = id => document.getElementById(id);
 export const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false)); return e; };
 
+// Said by screen readers, and seen by nobody.
+let voice; export const aloud = words => { voice ??= document.body.appendChild(el('p', { className: 'sr', role: 'status' })); voice.textContent = ''; setTimeout(() => { voice.textContent = words; }, 60); };
 // The number in a field, or NaN when it is not a whole one. It is never changed behind anyone's back.
 export const num = id => { const t = mostlyLatin((typeof id === 'string' ? $(id) : id).value).trim(); return t === '' ? 0 : /^\d+$/.test(t) ? Number(t) : NaN; };
 export function steppers(form, changed) {
   const least = i => Number(i.dataset.min ?? 0), most = i => Number(i.dataset.max), all = [...form.querySelectorAll('.stepper input')];
-  const fit = i => { const v = num(i); i.previousElementSibling.disabled = v <= least(i); i.nextElementSibling.disabled = v >= most(i); };
+  const off = (b, on) => { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }, fit = i => { const v = num(i); off(i.previousElementSibling, v <= least(i)); off(i.nextElementSibling, v >= most(i)); }; // Not "disabled": that would throw out whoever stands on it.
   form.addEventListener('click', e => {
     const b = e.target.closest('[data-less], [data-plus]');
     if (!b) return;
     const i = $(b.dataset.less ?? b.dataset.plus), v = num(i) || 0;
-    i.value = Math.max(least(i), Math.min(most(i), v + (b.dataset.less ? -1 : 1))); fit(i); changed(i);
+    i.value = Math.max(least(i), Math.min(most(i), v + (b.dataset.less ? -1 : 1))); fit(i); aloud(`${i.labels?.[0]?.textContent ?? ''} ${i.value}`); changed(i);
   });
   for (const i of all) { i.addEventListener('focus', () => i.select()); i.addEventListener('input', () => fit(i)); fit(i); }
   return () => all.forEach(fit);
@@ -32,6 +34,7 @@ export function tell(form, errors, within, go = true) {
     first.closest('details')?.setAttribute('open', '');
     const t = [...first.querySelectorAll('input:not([hidden]), select, textarea')], to = t.find(i => i.type !== 'radio' || i.checked) ?? t[0];
     first.scrollIntoView({ block: 'center' }); to?.focus({ preventScroll: true });
+    const words = $(first.dataset.field + '-wrong')?.getBoundingClientRect(), floor = document.querySelector('.paybar')?.getBoundingClientRect().top ?? innerHeight; if (words && words.bottom > floor - 8) scrollBy(0, words.bottom - floor + 24); // What is wrong is in view, on a small screen too.
   }
   return !first;
 }
@@ -45,6 +48,7 @@ const store = where => (key, value) => { try { const s = window[where]; if (valu
 export const keep = store('sessionStorage'), lasting = store('localStorage');
 // The branch somebody chose last is chosen for them next time.
 export const myBranch = id => lasting('ow-branch', id);
+export const again = () => /reload|back/.test(performance.getEntriesByType?.('navigation')[0]?.type); // The page was here before: a link in its address has been followed already.
 export const mark = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
 export const busy = (button, on, words) => { if (on) { button.dataset.words ??= button.textContent; button.textContent = words; } else if (button.dataset.words) { button.textContent = button.dataset.words; delete button.dataset.words; } if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled'); };
 export const isBusy = button => button.getAttribute('aria-disabled') === 'true';

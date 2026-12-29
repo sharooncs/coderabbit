@@ -25,7 +25,7 @@ From this folder:
     npx wrangler d1 create orange-wheels                 # put the database_id it prints into wrangler.toml
     npx wrangler d1 execute orange-wheels --remote --file schema.sql
     npx wrangler secret put SECRET                       # 32 or more random characters. Never change it: old passes stop working
-    npx wrangler secret put STAFF_PINS                   # {"jbr":"......","reem-mall":"......"}: a PIN of six digits or more for each branch
+    npx wrangler secret put STAFF_PINS                   # {"jbr":"......","reem-mall":"......"}: a PIN of six digits or more for each branch. PINs such as 111111 or 123456 are not taken
     npx wrangler deploy
 
 Use the Workers Paid plan. The free one allows 10 milliseconds of work for each request, and making all the pages after
@@ -57,7 +57,8 @@ no password or secret key to hand over, and nothing that runs out.
 7. From **Overview**, send two ids: **Application (client) ID** and **Directory (tenant) ID**.
 
 Put them into `wrangler.toml` as `MS_CLIENT` and `MS_TENANT` and deploy. Whoever leaves the company, or is taken off that list,
-is out at the latest ten hours later, when their session ends.
+is out at the latest ten hours later, when their session ends. To put everybody out at once:
+`npx wrangler d1 execute orange-wheels --remote --command "DELETE FROM sessions WHERE kind = 'admin'"`.
 
 ## How a pass works
 
@@ -72,12 +73,22 @@ is out at the latest ten hours later, when their session ends.
 
 There are no time slots and no limit on numbers.
 
+## Before the first real pass is sold
+
+- Start with an empty database and a new `SECRET`. Passes from trying out (`PAY=test`) are refused at the desk later on, but
+  their families would still be in the lists.
+- A new branch sells no passes until it has a PIN here and somebody switches them on in the control room.
+- The guest Wi-Fi should not share its public address with the desks: somebody who guesses PINs there could make a new
+  tablet wait for 15 minutes. A tablet that has been this desk before is not affected.
+
 ## What it sends to NOTIFY_URL
+
+Write these values into a spreadsheet as plain text, never as a formula: visitors typed some of them.
 
 | `kind` | When | What to do with it |
 | --- | --- | --- |
 | `party.asked` | A birthday request | Tell the branch. It is on the board in the control room as well |
-| `party.moved` | Somebody moved it on the board | Update the CRM |
+| `party.moved` | Somebody moved it on the board, or changed its date or branch | Update the CRM |
 | `pass.paid` | A pass is paid | Send `link` to `email`. **Without this, they only have the page they are on** |
 | `pass.used` | Someone is let in | Count the visit |
 | `pass.moved` | The day or the branch was changed | Tell the parent |

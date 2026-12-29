@@ -8,22 +8,22 @@ export function places() {
   const list = document.getElementById('list'), groups = [...list.querySelectorAll('.emirate')], filter = document.getElementById('filter');
   const none = document.getElementById('none'), count = document.getElementById('count'), add = (tag, props) => Object.assign(document.createElement(tag), props);
   const rows = [...list.querySelectorAll('li')].map(li => {
-    const b = branch(li.dataset.id), emirate = b.city, now = add('p', { className: 'now' }), special = b.special?.[today()];
+    const b = branch(li.dataset.id), emirate = b.city, now = add('p', { className: 'now' }), special = add('span', { hidden: true });
     const go = add('a', { className: 'go', href: b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${emirate}`), textContent: 'Directions' });
     go.setAttribute('aria-label', `Directions to ${b.name}`); go.addEventListener('click', () => myBranch(b.id));
     li.append(now, go);
-    if (special) li.querySelector('.hours').prepend(`Today: ${sayOpen(hoursOn(b, today())).toLowerCase()}`, add('br', {}));
-    return { li, now, b, city: li.dataset.city, times: li.querySelector('details') };
+    li.querySelector('.hours').prepend(special);
+    return { li, special, now, b, city: li.dataset.city, times: li.querySelector('details') };
   });
   const mine = rows.find(r => r.b.id === myBranch());
   if (mine) { mine.li.classList.add('mine-first'); mine.li.closest('ul').prepend(mine.li); const g = mine.li.closest('.emirate'); g.parentNode.prepend(g); }
 
-  let asked = false;
+  let asked = false, drawn = '';
   const update = () => {
     const pick = filter.querySelector('input:checked').value, date = new Date();
-    let shown = 0, open = 0;
+    const day = today(date); let shown = 0, open = 0;
     for (const r of rows) {
-      const s = status(r.b, date);
+      const s = status(r.b, date), other = r.b.special?.[day]; if (day !== drawn) { r.special.hidden = !other; r.special.replaceChildren(...(other ? [`Today: ${sayOpen(hoursOn(r.b, day)).toLowerCase()}`, add('br', {})] : [])); } // A page may be open past midnight.
       r.now.textContent = s.text;
       r.now.classList.toggle('open', s.open);
       open += s.open;
@@ -31,6 +31,7 @@ export function places() {
       r.li.hidden = !show;
       shown += show;
     }
+    drawn = day;
     for (const g of groups) g.hidden = !g.querySelector('li:not([hidden])');
     document.getElementById('open-count').textContent = open;
     none.hidden = shown > 0;

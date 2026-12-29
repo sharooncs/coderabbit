@@ -31,10 +31,11 @@
       <a href="../../birthdays/">Birthdays</a>
       <a href="../../membership/">Membership</a>
       <a href="../../questions/">Questions</a>
+      <a href="../../schools/" class="menu-only">School visits</a>
       <a href="https://wa.me/971800672643" class="menu-only">WhatsApp</a>
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
-    <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
+    <a class="btn line call" href="tel:800672643"><i>Call </i><span>800 ORANGE</span></a>
     <a class="btn book" href="../../birthdays/book/">Plan a party</a>
   </nav>
 </header>
@@ -46,8 +47,8 @@
   <section id="pass" hidden></section>
   <section id="passes" hidden></section>
   <form id="ask-code" novalidate hidden><h2 id="ask-title">Bought on another phone?</h2><p>Enter the email address you paid with. We send you a code, no password needed.</p><div class="field" data-field="email"><label for="email">Email</label><input id="email" type="email" autocomplete="email" aria-required="true" aria-describedby="email-wrong"><p class="wrong" id="email-wrong" hidden></p></div><button class="btn" type="submit">Send me a code</button></form>
-  <form id="give-code" novalidate hidden><p class="lead">We sent a code to <strong id="to"></strong>. It is good for ten minutes.</p><div class="field" data-field="code"><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-required="true" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="resend">Send a new code</button> <button class="link" type="button" id="again">Use another address</button></form>
-  <p class="acts" id="more-passes"><a class="more" href="../../passes/">Buy a pass</a></p></div>
+  <form id="give-code" novalidate hidden><p class="lead">If there are passes for <strong id="to"></strong>, a code is on its way there. It is good for ten minutes.</p><p>Nothing arrives? You may have paid with another address, for example with Apple Pay.</p><div class="field" data-field="code"><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-required="true" aria-describedby="code-wrong"><p class="wrong" id="code-wrong" hidden></p></div><button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="resend">Send a new code</button> <button class="link" type="button" id="again">Use another address</button></form>
+  <p class="acts" id="more-passes"><button type="button" class="more" id="all-passes" hidden>All my passes</button> <a class="more" href="../../passes/">Buy a pass</a></p></div>
 </main>
 <footer>
   <div class="foot">

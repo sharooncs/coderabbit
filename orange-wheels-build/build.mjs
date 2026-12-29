@@ -28,7 +28,9 @@ write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /api/\n\n# Named as well
 const inline = new Set(Object.values(made).flatMap(h => [...h.matchAll(/<script>([^]*?)<\/script>/g)].map(m => `'sha256-${print(m[1]).toString('base64')}'`)));
 const scripts = 'https://www.googletagmanager.com https://googleads.g.doubleclick.net https://www.googleadservices.com https://connect.facebook.net https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com';
 const calls = 'https://www.googletagmanager.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.g.doubleclick.net https://www.googleadservices.com https://pagead2.googlesyndication.com https://google.com https://www.google.com https://www.google.ae https://connect.facebook.net https://www.facebook.com https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com';
-const policy = `default-src 'self'; script-src 'self' ${[...inline].join(' ')} ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${calls}; connect-src 'self' https://login.microsoftonline.com ${calls}; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://tr.snapchat.com https://td.doubleclick.net https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`;
+const policy = `default-src 'self'; script-src 'self' ${[...inline].join(' ')} ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${calls}; connect-src 'self' ${calls}; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; frame-src 'self' https://tr.snapchat.com https://td.doubleclick.net https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`;
+// The control room has the names of parents in it. No marketing tag gets anywhere near it.
+const inside = `default-src 'self'; script-src 'self' ${[...inline].join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://login.microsoftonline.com; font-src 'self'; media-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 if (policy.length > 1900) throw new Error('The security line is too long for Cloudflare: ' + policy.length);
 // The server sends the same with the pages it makes.
 write('admin/make/stamp.js', `${stamp}export const HEADERS = ${JSON.stringify({ 'content-security-policy': policy, 'strict-transport-security': 'max-age=31536000', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'permissions-policy': 'camera=(self), microphone=(), geolocation=(), payment=(self)' }, null, 2)};\n`);
@@ -46,6 +48,8 @@ write('_headers', `/*
   X-Robots-Tag: noindex
 /admin/*
   X-Robots-Tag: noindex
+  ! Content-Security-Policy
+  Content-Security-Policy: ${inside}
 /passes/my/*
   X-Robots-Tag: noindex
 `);

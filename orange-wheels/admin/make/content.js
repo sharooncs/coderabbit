@@ -117,7 +117,7 @@ export const CONTENT = {
     { id: 'leave', about: 'visit', home: true, q: 'Can I leave my child?', a: 'Yes, with Drop N Shop. The Playmates, our play staff, supervise while you are away. Call 800 ORANGE to check the arrangements for your child’s age.' },
     { id: 'staff', about: 'visit', home: true, q: 'Who looks after the children?', a: 'The Playmates, our trained play staff. They lead activities for each age and watch over every area.' },
     { id: 'sit', about: 'visit', home: true, q: 'Is there somewhere for parents to sit?', a: 'The Orange Café serves coffee and food, and looks out over the play area. It also delivers, through Noon Food, Talabat, Keeta and Smiles.' },
-    { id: 'where', about: 'visit', q: 'Where is Orange Wheels?', a: 'There are {branches} in the UAE: {in-abu-dhabi} in Abu Dhabi, {in-dubai} in Dubai and {in-sharjah} in Sharjah.' },
+    { id: 'where', about: 'visit', q: 'Where is Orange Wheels?', a: 'You find us at {branches} in the UAE: {where}.' },
     { id: 'school', about: 'visit', home: true, q: 'Can a school or nursery visit?', a: 'Yes, see [school visits](/schools/). Send us the number of children, their ages and a day that suits, and we will plan the visit with you.' },
     { id: 'pass-how', about: 'pass', q: 'How do play passes work?', a: 'Choose a branch and a day, pay online, and you get a QR code. Show it at the desk and we hand you the wristbands. The pass is good all that day, during opening hours.' },
     { id: 'pass-other', about: 'pass', q: 'Can somebody else use my pass?', a: 'Yes. Anyone who shows the code can use it, once. So only send it to the person who is bringing the children.' },

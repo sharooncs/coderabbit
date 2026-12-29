@@ -54,15 +54,17 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
       <a href="#birthdays">Birthdays</a>
       <a href="#membership">Membership</a>
       <a href="#questions">Questions</a>
+      <a href="schools/" class="menu-only">School visits</a>
       <a href="https://wa.me/971800672643" class="menu-only">WhatsApp</a>
       <button id="sound" type="button" aria-pressed="false" class="film-only"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="waves" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mute" d="m15.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Sound</span></button>
     </div>
-    <a class="btn plain call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
+    <a class="btn plain call" href="tel:800672643"><i>Call </i><span>800 ORANGE</span></a>
     <a class="btn book" href="birthdays/book/">Plan a party</a>
   </nav>
 </header>
 
 <main>
+<!-- made: demo --><!-- /made -->
 <!-- made: notice --><!-- /made -->
 <nav class="map film-only" id="map" aria-label="Rooms">
   <div class="rail">
@@ -82,7 +84,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
       <div class="words">
         <h1 data-e="WORDS/home-title">Indoor play for children from 6 months to 8 years</h1>
         <p><span data-e="WORDS/home-line">Twelve play areas across Abu Dhabi, Dubai and Sharjah. No need to book.</span> <span class="film-only">Scroll to walk in.</span></p>
-        <p class="acts"><button class="btn film-only" id="play" type="button">Play the tour</button> <a class="btn plain" href="#locations">Find your nearest</a></p>
+        <p class="acts"><button class="btn film-only" id="play" type="button">Play the tour</button> <a class="btn plain" href="#locations">Find a branch</a></p>
       </div>
     </section>
 
@@ -141,7 +143,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
       <div class="words">
         <h2 data-e="WORDS/hall-title">Come and play</h2>
         <p><span data-e="WORDS/hall-line">There is no need to book. Walk in, and the Playmates take it from there.</span> <span>Paint, slime and beads are on the craft tables.</span></p>
-        <p class="acts"><a class="btn" href="#locations">Find your nearest</a> <a class="btn plain" href="https://wa.me/971800672643">Ask on WhatsApp</a></p>
+        <p class="acts"><a class="btn" href="#locations">Find a branch</a> <a class="btn plain" href="https://wa.me/971800672643">Ask on WhatsApp</a></p>
       </div>
     </section>
 
@@ -151,7 +153,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
 
 <section class="band places" id="locations" tabindex="-1">
   <header>
-    <h2>Find your nearest</h2>
+    <h2 data-e="WORDS/locations-title">Find your branch</h2>
     <p>Walk in, there is no need to book. Hours can change on public holidays, so call <a href="tel:800672643">800 ORANGE</a> (672 643) before setting out specially.</p>
   </header>
 <!-- made: filter -->
@@ -225,6 +227,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
       <img src="media/detail/cafe.webp" alt="A coffee, a croissant and an orange juice on a café table, with the windmill behind." width="1400" height="1050" loading="lazy">
       <h3>Stay N Play</h3>
       <p data-e="WORDS/stay-home">Come in together. They play, and you join in or take a table at the Orange Café, with the rooms in view.</p>
+      <p class="per" data-e="WORDS/per-line">Prices are for each child.</p>
       <!-- made: stay --><dl class="prices"><div><dt>Two hours</dt><dd><span data-e="PLAY/play-2h">AED&nbsp;125</span></dd></div><div><dt>Half day</dt><dd><span data-e="PLAY/play-half">AED&nbsp;210</span></dd></div><div><dt>Full day</dt><dd><span data-e="PLAY/play-full">AED&nbsp;265</span></dd></div><div><dt>Each extra hour</dt><dd><span data-e="PLAY/extra-hour">AED&nbsp;55</span></dd></div><div><dt>17 months and under, two hours</dt><dd><span data-e="PLAY/baby-2h">AED&nbsp;65</span></dd></div><div><dt>17 months and under, extra hour</dt><dd><span data-e="PLAY/baby-hour">AED&nbsp;30</span></dd></div><div><dt>Each additional adult</dt><dd><span data-e="PLAY/adult">AED&nbsp;27</span></dd></div></dl><!-- /made -->
       <p class="fact">Walk in whenever we are open. No booking.</p>
     </article>
@@ -247,7 +250,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
   <div class="two">
     <article data-until="2027-01-01T10:00:00.000Z" data-e="EVENTS/winter-camp">
       <h3>Winter camp</h3>
-      <p class="fact">Monday to Friday, 9am to 2pm, 14 December to 1 January 2027</p>
+      <p class="fact"><bdi>Monday to Friday</bdi>, 9am to 2pm, 14 December to 1 January 2027</p>
       <p>Three weeks of making, experiments and discovery in Wheely’s Winter Studio, for ages 3 to 10. At Circle Mall, Palm Jumeirah Mall, Town Centre Jumeirah, Nad Al Sheba Mall, Reem Mall, Al Wahda Mall, Al Raha Mall and Al Mamsha.</p>
       <p><a class="more" href="tel:800672643">Call 800 ORANGE for a place</a></p>
     </article>
@@ -284,7 +287,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
 <p class="price"><strong><span data-e="MEMBERSHIP/price">AED&nbsp;739</span></strong> <span>a month, for one child</span></p>
     <ul class="ticks" data-e="MEMBERSHIP/gives"><li>Two hours of Stay N Play every day, one visit a day</li><li>Any location in the UAE except Global Village</li><li>Half price on extra hours and workshops</li><li>15% off the Ultra birthday package</li><li>15% off for brothers and sisters</li><li>10% off in the shop and café</li><li>Tinker Tots AM, our morning programme for toddlers with a parent</li><li>The 5PM Club, our daily after-school programme</li></ul>
 <!-- /made -->
-    <p class="acts"><a class="btn dark" href="https://wa.me/971800672643?text=Hello%20Orange%20Wheels%2C%20I%20would%20like%20to%20join%20the%20Orange%20Club.">Join on WhatsApp</a> <a class="more" href="membership/">How it works</a></p>
+    <p class="acts"><a class="btn dark" href="https://wa.me/971800672643?text=Hello%20Orange%20Wheels%2C%20I%20would%20like%20to%20join%20the%20Orange%20Club.">Join on WhatsApp</a> <a class="more" href="membership/">See the club</a></p>
   </div>
   <img data-e="PICTURES/balls" src="media/detail/balls.webp" alt="A yellow ball that has rolled out of the ball pit onto the grass, with the climbing frame behind." width="1600" height="1200" loading="lazy">
 </section>
@@ -318,7 +321,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
 <!-- /made -->
   </div>
 </footer>
-<!-- made: dock --><nav class="dock" aria-label="Quick actions"><a href="locations/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Find us</a><a href="tel:800672643"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A2 2 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6a2 2 0 0 1 2-2Z"/></svg>Call</a><a href="birthdays/book/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M5 20v-7h14v7M5 16c2.300 1.600 4.700 1.600 7 0 2.300 1.600 4.700 1.600 7 0M12 13V9M12 5.500v.500"/></svg>Plan a party</a></nav><!-- /made -->
+<!-- made: dock --><nav class="dock" aria-label="Quick actions"><a href="locations/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Locations</a><a href="tel:800672643"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A2 2 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6a2 2 0 0 1 2-2Z"/></svg>Call</a><a href="birthdays/book/"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M5 20v-7h14v7M5 16c2.300 1.600 4.700 1.600 7 0 2.300 1.600 4.700 1.600 7 0M12 13V9M12 5.500v.500"/></svg>Plan a party</a></nav><!-- /made -->
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -16,13 +16,15 @@ export async function read(request, env, most = 16e3) {
   try { const body = JSON.parse(text); if (body && typeof body === 'object' && !Array.isArray(body)) return body; } catch { /* below */ }
   return refuse(400, 'Not understood.');
 }
-export const visitor = async (request, env) => (await hmac(env.SECRET, 'ip ' + (request.headers.get('cf-connecting-ip') ?? 'none'))).slice(0, 16);
+// A home with IPv6 has more addresses than anybody can count: the first half is one visitor.
+const home = ip => (ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip);
+export const visitor = async (request, env) => (await hmac(env.SECRET, 'ip ' + home(request.headers.get('cf-connecting-ip') ?? 'none'))).slice(0, 16);
 // By visitor the limits are wide: on a mobile network in the UAE, many people share one address.
 export const often = async (env, key, within) => (await env.DB.prepare('SELECT count(*) AS n FROM tries WHERE key = ? AND at > ?').bind(key, Date.now() - within).first()).n;
 export const note = (env, key) => env.DB.prepare('INSERT INTO tries (key, at) VALUES (?, ?)').bind(key, Date.now()).run();
 export async function limit(env, key, most, within) {
-  if (await often(env, key, within) >= most) refuse(429, 'That was too often. Please wait a few minutes and try again.');
-  await note(env, key);
+  await note(env, key); // Written down first and counted then, so that a hundred at once are a hundred.
+  if (await often(env, key, within) > most) refuse(429, 'That was too often. Please wait a few minutes and try again.');
 }
 
 // ---- who is asking
@@ -49,6 +51,9 @@ export async function tell(env, ctx, kind, body) {
   await env.DB.prepare('INSERT INTO outbox (id, at, kind, body, next) VALUES (?, ?, ?, ?, ?)').bind(secret(12), Date.now(), kind, JSON.stringify(body), Date.now()).run();
   ctx.waitUntil(deliver(env));
 }
+// The same as a step of a batch, so that the news and what it is about are written together or not at all. id: the same news
+// is written once. when: a condition, with ?5 and so on for its values.
+export const news = (env, id, kind, body, when, ...values) => env.DB.prepare(`INSERT OR IGNORE INTO outbox (id, at, kind, body, next) SELECT ?1, ?2, ?3, ?4, ?2 WHERE ${when}`).bind(id, Date.now(), kind, JSON.stringify(body), ...values);
 export async function deliver(env) {
   if (!env.NOTIFY_URL) return;
   const { results } = await env.DB.prepare('SELECT * FROM outbox WHERE sent IS NULL AND next <= ? AND tries < 14 ORDER BY at LIMIT 20').bind(Date.now()).all();
@@ -56,6 +61,7 @@ export async function deliver(env) {
     // Taken first, so that two at once do not send the same message.
     const { meta } = await env.DB.prepare('UPDATE outbox SET tries = tries + 1, next = ? WHERE id = ? AND tries = ? AND sent IS NULL').bind(Date.now() + MINUTE * 2 ** m.tries, m.id, m.tries).run();
     if (!meta.changes) return;
+    if (m.kind === 'code' && Date.now() - m.at > 10 * MINUTE) { await env.DB.prepare("UPDATE outbox SET sent = ?, body = '{}' WHERE id = ?").bind(Date.now(), m.id).run(); return; } // Dead by now.
     const text = JSON.stringify({ id: m.id, kind: m.kind, at: new Date(m.at).toISOString(), ...JSON.parse(m.body) });
     try {
       const res = await fetch(env.NOTIFY_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-signature': await hmac(env.NOTIFY_SECRET || env.SECRET, text, 'hex') }, body: text, redirect: 'manual', signal: AbortSignal.timeout(15e3) });

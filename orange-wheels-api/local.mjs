@@ -1,6 +1,6 @@
 // The server on your own computer: the website, the bookings, the control room and a small database, all in one. For trying
 // out and for the tests. Payments are pretend, and so is Microsoft: you choose who you are from a short list.
-//   node local.mjs     then open http://localhost:8787/ and http://localhost:8787/admin/ (desk PIN 246810 at every branch)
+//   node local.mjs     then open http://localhost:8787/ and http://localhost:8787/admin/ (desk PIN 24681010 at every branch)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { DatabaseSync } from 'node:sqlite'; import { fileURLToPath } from 'node:url';
 import worker from './worker.js'; import { CONTENT } from '../orange-wheels/admin/make/content.js'; import { base64 } from './safe.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SITE_FILES = path.join(HERE, '../orange-wheels');
@@ -21,7 +21,7 @@ export function d1(file = ':memory:') {
 // The files of the website, with the rules in _headers and _redirects, as Cloudflare serves them.
 function assets(root) {
   const text = f => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return ''; } }, rules = [];
-  for (const l of text('_headers').split('\n')) if (/^\//.test(l)) rules.push([l.trim(), {}]); else if (/^\s+\S/.test(l)) { const i = l.indexOf(':'); rules.at(-1)[1][l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); }
+  for (const l of text('_headers').split('\n')) if (/^\//.test(l)) rules.push([l.trim(), {}]); else if (/^\s+! /.test(l)) { /* taken away, and set anew on the next line */ } else if (/^\s+\S/.test(l)) { const i = l.indexOf(':'); rules.at(-1)[1][l.slice(0, i).trim().toLowerCase()] = l.slice(i + 1).trim(); }
   const headers = at => Object.assign({}, ...rules.filter(([w]) => (w.endsWith('*') ? at.startsWith(w.slice(0, -1)) : at === w)).map(([, h]) => h)), moved = Object.fromEntries(text('_redirects').split('\n').filter(l => /^\//.test(l)).map(l => l.split(' ')));
   return { fetch: async request => {
     const url = new URL(request.url); let at; try { at = decodeURIComponent(url.pathname); } catch { return new Response(null, { status: 400 }); }

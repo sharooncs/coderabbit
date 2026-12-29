@@ -1,7 +1,7 @@
 // From one version of the content to every file of the website that depends on it. Used by the build (orange-wheels-build),
 // by the server when somebody publishes, and by the control room for its preview: the same code, so they cannot differ.
 import { pages, home, plain, when, eventText, tokens, ends } from './pages.js';
-import { sayHours, sayDay } from '../../js/hours.js';
+import { sayHours, sayDay, clock } from '../../js/hours.js';
 
 // Links are written as "/prices/". Made relative, the website also works in a folder. named: folders do not open by
 // themselves there, so the file is named (for a preview from disk).
@@ -32,7 +32,7 @@ export function files(d, front, { demo = false, now = new Date(), root = false }
   out['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[{ file: 'index.html' }, ...listed].map(p => `  <url><loc>${url(p)}</loc><lastmod>${S.updated}</lastmod></url>`).join('\n')}\n</urlset>\n`;
   out['llms.txt'] = `# ${S.name}
 
-> Indoor play areas for children from ${S.ages} in the United Arab Emirates, at ${f.branches}: ${f['in-abu-dhabi']} in Abu Dhabi, ${f['in-dubai']} in Dubai and ${f['in-sharjah']} in Sharjah. No booking is needed to play. Phone 800 ORANGE (${S.phoneDigits}), WhatsApp +${S.whatsapp}.
+> Indoor play areas for children from ${S.ages} in the United Arab Emirates, at ${f.branches}: ${f.where}. No booking is needed to play. Phone 800 ORANGE (${S.phoneDigits}), WhatsApp +${S.whatsapp}.
 
 Last changed on ${S.updated}. Prices are in UAE dirhams (AED).
 
@@ -45,7 +45,7 @@ Last changed on ${S.updated}. Prices are in UAE dirhams (AED).
 
 **Opening hours**
 
-${BRANCHES.map(b => `- ${b.name}, ${b.city} (${b.where}): ${b.closed ? 'closed for now' : sayHours(b.hours).join('; ')}.${Object.entries(b.special ?? {}).filter(([day]) => Date.parse(day) > now - 864e5).map(([day, h]) => ` ${sayDay(day)}: ${h === 'closed' ? 'closed' : h.split('-').map(x => `${x}:00`).join(' to ')}.`).join('')}${b.note ? ' ' + t(b.note) : ''}`).join('\n')}
+${BRANCHES.map(b => `- ${b.name}, ${b.city} (${b.where}): ${b.closed ? 'closed for now' : sayHours(b.hours).join('; ')}.${Object.entries(b.special ?? {}).filter(([day]) => Date.parse(day) > now - 864e5).map(([day, h]) => ` ${sayDay(day)}: ${h === 'closed' ? 'closed' : h.split('-').map(x => clock(Number(x))).join(' to ')}.`).join('')}${b.note ? ' ' + t(b.note) : ''}`).join('\n')}
 
 **What is inside**
 

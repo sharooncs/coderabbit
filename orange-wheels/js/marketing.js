@@ -88,10 +88,10 @@ function ask(again) {
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const yes = 'yes' in b.dataset, before = said();
-    store('localStorage', 'ow-agreed', yes ? 'yes' : 'no'); box.remove();
+    store('localStorage', 'ow-agreed', yes ? 'yes' : 'no'); const had = box.contains(document.activeElement); box.remove(); if (had) { const to = again ? document.querySelector('[data-choices]') : document.querySelector('main'); if (!again) to.tabIndex = -1; to?.focus({ preventScroll: true }); }
     if (yes) load(); else { for (const [, , sent] of waiting.splice(0)) sent(); forget(); if (before === 'yes') location.reload(); } // What is running can only be stopped by starting again without it.
   });
-  (document.querySelector('.skip') ?? document.body.firstElementChild).after(box);
+  if (document.body.matches('.tool')) document.querySelector('main').prepend(box); else (document.querySelector('.skip') ?? document.body.firstElementChild).after(box); // In a form it takes a place of its own, and covers nothing.
   if (again) box.querySelector('button').focus();
 }
 export function marketing() {

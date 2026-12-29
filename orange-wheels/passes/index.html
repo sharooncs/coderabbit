@@ -31,10 +31,11 @@
       <a href="../birthdays/">Birthdays</a>
       <a href="../membership/">Membership</a>
       <a href="../questions/">Questions</a>
+      <a href="../schools/" class="menu-only">School visits</a>
       <a href="https://wa.me/971800672643" class="menu-only">WhatsApp</a>
       <a href="tel:800672643" class="menu-only">Call 800 ORANGE</a>
     </div>
-    <a class="btn line call" href="tel:800672643">Call<span> 800 ORANGE</span></a>
+    <a class="btn line call" href="tel:800672643"><i>Call </i><span>800 ORANGE</span></a>
     <a class="btn book" href="../birthdays/book/">Plan a party</a>
   </nav>
 </header>
@@ -45,9 +46,10 @@
   <p class="lead">Show the code at the desk and get your wristbands. <a href="../passes/my/">My passes</a></p>
   <noscript><p>Buying online needs JavaScript. You can always pay at the desk: walk in, there is no need to book.</p></noscript>
   <p class="closed" id="closed" hidden>Passes are not on sale online yet. Walk in as usual and pay at the desk: <a href="../locations/">find your nearest branch</a>.</p>
+  <p class="heed" id="have" hidden></p>
   <p class="failed" id="failed" role="alert" hidden></p>
   <form id="shop" novalidate hidden>
-    <div class="field" data-field="branch"><label for="branch">Where</label><select id="branch" name="branch" aria-required="true" aria-describedby="branch-wrong"><option value="">Choose a branch</option><optgroup label="Abu Dhabi"><option value="al-raha-mall">Al Raha Mall</option><option value="al-wahda-mall">Al Wahda Mall</option><option value="reem-mall">Reem Mall</option><option value="al-ain-tower">Al Ain Tower</option></optgroup><optgroup label="Dubai"><option value="circle-mall">Circle Mall</option><option value="palm-jumeirah-mall">Palm Jumeirah Mall</option><option value="town-centre-jumeirah">Town Centre Jumeirah</option><option value="nad-al-sheba-mall">Nad Al Sheba Mall</option><option value="dubai-mall-zabeel">Dubai Mall Zabeel</option><option value="jbr">JBR</option></optgroup><optgroup label="Sharjah"><option value="al-mamsha">Al Mamsha</option></optgroup></select><p class="wrong" id="branch-wrong" hidden></p></div>
+    <div class="field" data-field="branch"><label for="branch">Branch</label><select id="branch" name="branch" aria-required="true" aria-describedby="branch-wrong"><option value="">Choose a branch</option><optgroup label="Abu Dhabi"><option value="al-raha-mall">Al Raha Mall</option><option value="al-wahda-mall">Al Wahda Mall</option><option value="reem-mall">Reem Mall</option><option value="al-ain-tower">Al Ain Tower</option></optgroup><optgroup label="Dubai"><option value="circle-mall">Circle Mall</option><option value="palm-jumeirah-mall">Palm Jumeirah Mall</option><option value="town-centre-jumeirah">Town Centre Jumeirah</option><option value="nad-al-sheba-mall">Nad Al Sheba Mall</option><option value="dubai-mall-zabeel">Dubai Mall Zabeel</option><option disabled>Global Village: pay at the desk</option><option value="jbr">JBR</option></optgroup><optgroup label="Sharjah"><option value="al-mamsha">Al Mamsha</option></optgroup></select><p class="wrong" id="branch-wrong" hidden></p></div>
     <fieldset class="field" data-field="day" aria-describedby="day-wrong"><legend>Day</legend><div class="chips" id="days"></div><input id="day" name="day" type="date" aria-label="Another day" hidden><p class="wrong" id="day-wrong" hidden></p></fieldset>
     <fieldset class="field" data-field="long" aria-describedby="long-wrong"><legend>How long</legend><div class="chips wide"><label><input type="radio" name="long" value="play-2h" checked><span>Two hours<small>AED&nbsp;125</small></span></label><label><input type="radio" name="long" value="play-half"><span>Half day<small>AED&nbsp;210</small></span></label><label><input type="radio" name="long" value="play-full"><span>Full day<small>AED&nbsp;265</small></span></label></div><p class="wrong" id="long-wrong" hidden></p></fieldset>
     <fieldset class="field" data-field="items" aria-describedby="items-wrong"><legend>Who</legend>

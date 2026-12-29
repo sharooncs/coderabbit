@@ -5,7 +5,7 @@ import { serve } from './local.mjs'; import worker from './worker.js'; import { 
 import { today, addDays } from '../orange-wheels/js/hours.js'; import { mobile } from '../orange-wheels/js/ruleset.js'; import { CONTENT } from '../orange-wheels/admin/make/content.js';
 import { checkContent } from '../orange-wheels/admin/make/check.js'; import { changes, apply } from '../orange-wheels/admin/make/changes.js';
 
-const DAY = addDays(today(), 3), key = () => crypto.randomUUID();
+const DAY = addDays(today(), 3), ANY = ['early ' + DAY, 'early ' + addDays(DAY, 1), 'branch jbr'], key = () => crypto.randomUUID();
 async function start(t, env) {
   const s = await serve({ env }); t.after(() => s.close());
   const visitor = (ip = '10.0.0.1') => {
@@ -21,7 +21,7 @@ async function start(t, env) {
   return { ...s, visitor, cron, sql, told };
 }
 const wish = more => ({ branch: 'jbr', day: DAY, items: { 'play-2h': 2, adult: 1 }, ...more });
-async function buy(s, v, more) { const o = await v.post('/orders', wish(more)); assert.equal(o.status, 201); const page = await v.get(o.pay.replace(s.url + '/api', '') + '&paid=1&email=Mum%40Example.com'); const back = await v.get(page.to.replace(s.url + '/api', '')); return { ...o, token: back.to.split('#')[1] }; }
+async function buy(s, v, more) { const o = await v.post('/orders', wish(more)); assert.equal(o.status, 201); const page = await v.get(o.pay.replace(s.url + '/api', '') + '&paid=1&email=Mum%40Example.com'); const back = await v.get(page.to.replace(s.url + '/api', '')); assert.equal(back.to, s.url + '/passes/my/#paid'); const p = await v.post('/pass/paid'); assert.equal(p.id, o.id); return { ...o, token: p.token }; }
 const desk = async (s, at = 'jbr', ip = '10.0.1.1') => { const d = s.visitor(ip); assert.equal((await d.post('/staff/login', { branch: at, pin: '246810' })).status, 200); return d; };
 const admin = async (s, who = 'sara') => { const a = s.visitor('10.0.2.1'), { nonce } = await a.post('/admin/start'); const r = await a.post('/admin/login', { token: await s.ms.sign(s.ms.claims(who, nonce)) }); return { ...a, r }; };
 
@@ -31,15 +31,15 @@ test('buying a pass, showing it, and coming in', async t => {
   assert.equal(s.told('pass.paid').length, 1); assert.equal(s.told('pass.paid')[0].email, 'mum@example.com');
   const d = await desk(s), c = await d.post('/staff/check', { code: `${s.url}/passes/my/#${p.token}`, at: 'jbr' }); assert.deepEqual(c.left, { children: 2, babies: 0, adults: 1 }); assert.equal(c.notes[0].kind, 'early'); assert.equal(c.tickets[0].name, 'Two hours');
   assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, key: key() })).status, 409); // Not today: the desk has to say so.
-  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, adults: 1, anyway: true, key: key() })).bands, 1);
-  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 2, anyway: true, key: key() })).status, 409); assert.equal((await v.post('/pass', { token: p.token })).used.children, 1);
+  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, adults: 1, anyway: ANY, key: key() })).bands, 1);
+  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 2, anyway: ANY, key: key() })).status, 409); assert.equal((await v.post('/pass', { token: p.token })).used.children, 1);
 });
 test('one press counts once, however often it is sent, and two desks cannot share a pass', async t => {
-  const s = await start(t), p = await buy(s, s.visitor(), { items: { 'play-2h': 4 } }), d = await desk(s), k = key(), press = () => d.post('/staff/admit', { code: p.id, at: 'jbr', children: 2, anyway: true, key: k });
+  const s = await start(t), p = await buy(s, s.visitor(), { items: { 'play-2h': 4 } }), d = await desk(s), k = key(), press = () => d.post('/staff/admit', { code: p.id, at: 'jbr', children: 2, anyway: ANY, key: k });
   assert.equal((await press()).bands, 2); assert.equal((await press()).bands, 2); assert.equal(s.sql('SELECT in_children AS n FROM orders')[0].n, 2); assert.equal(s.told('pass.used').length, 1);
-  const six = await Promise.all(Array.from({ length: 6 }, (_, i) => desk(s, 'jbr', '10.0.3.' + i))), all = await Promise.all(six.map(x => x.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, anyway: true, key: key() })));
+  const six = await Promise.all(Array.from({ length: 6 }, (_, i) => desk(s, 'jbr', '10.0.3.' + i))), all = await Promise.all(six.map(x => x.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, anyway: ANY, key: key() })));
   assert.equal(all.filter(r => r.status === 200).length, 2); assert.equal(s.sql('SELECT in_children AS n FROM orders')[0].n, 4);
-  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, anyway: true })).status, 422);
+  assert.equal((await d.post('/staff/admit', { code: p.id, at: 'jbr', children: 1, anyway: ANY })).status, 422);
 });
 test('codes as people type them, and what is not ours', async t => {
   const s = await start(t), p = await buy(s, s.visitor()), d = await desk(s), look = code => d.post('/staff/check', { code, at: 'jbr' }), bare = p.id.slice(3);
@@ -59,11 +59,13 @@ test('made-up passes do not open', async t => {
   const o = await v.post('/orders', wish()); assert.equal((await v.get('/pay/back?order=' + o.id)).to, `${s.url}/passes/#waiting-${o.id}`); assert.equal((await v.get('/pay/state?order=' + o.id)).paid, false); assert.equal((await v.get('/pay/test?order=' + o.id + '&sign=x&paid=1')).status, 404);
 });
 test('the desk: PINs, limits, and nobody can lock it out', async t => {
-  const pins = { jbr: '246810', 'reem-mall': '135790', 'circle-mall': '12' }, s = await start(t, { STAFF_PINS: JSON.stringify(pins) }), d = await desk(s);
+  const pins = { jbr: '246810', 'reem-mall': '135790', 'circle-mall': '12', 'al-mamsha': '123456' }, s = await start(t, { STAFF_PINS: JSON.stringify(pins) }), d = await desk(s);
   assert.equal((await s.visitor('1.1.1.1').post('/staff/login', { branch: 'circle-mall', pin: '12' })).status, 401); // Too short to count.
-  assert.equal((await s.visitor('1.1.1.2').post('/staff/login', { branch: 'al-mamsha', pin: 'undefined' })).status, 401);
+  assert.equal((await s.visitor('1.1.1.2').post('/staff/login', { branch: 'al-mamsha', pin: '123456' })).status, 401);
   for (let i = 0; i < 12; i++) assert.equal((await d.post('/staff/login', { branch: 'jbr', pin: '246810' })).status, 200); // The right one never counts.
-  for (let ip = 0; ip < 11; ip++) { const x = s.visitor('2.2.2.' + ip); for (let i = 0; i < 10; i++) await x.post('/staff/login', { branch: 'jbr', pin: '000000' }); if (!ip) assert.equal((await x.post('/staff/login', { branch: 'jbr', pin: '246810' })).status, 429); }
+  { const same = s.visitor('10.0.1.1'); for (let i = 0; i < 11; i++) await same.post('/staff/login', { branch: 'jbr', pin: '000000' }); assert.equal((await d.post('/staff/login', { branch: 'jbr', pin: '٢٤٦٨١٠' })).status, 200); } // A guest on the same Wi-Fi, and Arabic digits.
+  { const many = s.visitor('4.4.4.4'), all = await Promise.all(Array.from({ length: 40 }, () => many.post('/staff/login', { branch: 'jbr', pin: '111119' }))); assert.equal(all.filter(x => x.status === 401).length, 10); }
+  for (let ip = 0; ip < 9; ip++) { const x = s.visitor('2.2.2.' + ip); for (let i = 0; i < 10; i++) await x.post('/staff/login', { branch: 'jbr', pin: '000000' }); if (!ip) assert.equal((await x.post('/staff/login', { branch: 'jbr', pin: '246810' })).status, 429); }
   assert.equal((await s.visitor('3.3.3.3').post('/staff/login', { branch: 'jbr', pin: '246810' })).status, 429); assert.equal((await d.post('/staff/login', { branch: 'jbr', pin: '246810' })).status, 200); // This browser has been the desk before.
   assert.equal((await d.post('/staff/check', { code: 'OW-00000000', at: 'reem-mall' })).status, 401); // Another branch in another tab.
   s.env.STAFF_PINS = JSON.stringify({ ...pins, jbr: '999999' }); assert.equal((await d.get('/staff/me')).status, 401); // A new PIN closes the desks.
@@ -132,7 +134,7 @@ test('signing in with Microsoft: only the right people, with a fresh and real pr
 test('who may do what in the control room', async t => {
   const s = await start(t), stranger = s.visitor(), omar = await admin(s, 'omar'), mina = await admin(s, 'mina');
   for (const p of ['me', 'today', 'content', 'history', 'parties', 'passes']) assert.equal((await stranger.get('/admin/' + p)).status, 401, p); for (const p of ['publish', 'restore', 'picture', 'party', 'pass', 'checked']) assert.equal((await stranger.post('/admin/' + p)).status, 401, p);
-  for (const p of ['content', 'history']) assert.equal((await omar.get('/admin/' + p)).status, 403); for (const p of ['publish', 'restore', 'picture', 'checked']) assert.equal((await omar.post('/admin/' + p)).status, 403); for (const p of ['parties', 'passes']) assert.equal((await mina.get('/admin/' + p)).status, 403); for (const p of ['party', 'pass']) assert.equal((await mina.post('/admin/' + p)).status, 403);
+  for (const p of ['content', 'history']) assert.equal((await omar.get('/admin/' + p)).status, 403); for (const p of ['publish', 'restore', 'picture']) assert.equal((await omar.post('/admin/' + p)).status, 403); assert.equal((await omar.post('/admin/checked', { ref: 'prices' })).status, 403); assert.equal((await mina.post('/admin/checked', { ref: 'odd-OW-1' })).status, 403); for (const p of ['parties', 'passes']) assert.equal((await mina.get('/admin/' + p)).status, 403); for (const p of ['party', 'pass']) assert.equal((await mina.post('/admin/' + p)).status, 403);
   await s.visitor().post('/party', { branch: 'jbr', day: addDays(today(), 9), age: 5, children: 14, name: 'Omar', mobile: '0501234567' }); assert.deepEqual((await mina.get('/admin/today')).waiting, []); assert.equal((await omar.get('/admin/today')).waiting.length, 1); assert.equal((await omar.post('/admin/logout')).status, 200); assert.equal((await omar.get('/admin/me')).status, 401);
 });
 test('publishing changes the pages, the shop and the price together, and can be undone', async t => {
@@ -153,7 +155,7 @@ test('parties and passes in the control room', async t => {
   const s = await start(t), a = await admin(s), v = s.visitor(); const { ref } = await v.post('/party', { branch: 'help', day: addDays(today(), 9), age: 5, children: 14, name: 'Omar', mobile: '0501234567', note: 'Nuts' });
   const move = more => a.post('/admin/party', { ref, ...more }); assert.equal((await move({ status: 'talking', staff: 'Called', branch: 'jbr' })).staff, 'Called'); await move({ status: 'new' }); await move({ status: 'talking' }); assert.equal((await a.get('/admin/today')).team[0].points, 20); const p = (await a.get('/admin/parties')).parties[0]; assert.equal(p.note, 'Nuts'); assert.equal(p.branch, 'jbr'); assert.equal((await a.post('/admin/party', { ref: 'x' })).status, 404);
   const o = await buy(s, v); assert.equal((await a.get('/admin/passes?find=mum@')).passes.length, 1); assert.equal((await a.get("/admin/passes?find=%25'")).passes.length, 0); assert.equal((await a.get('/admin/passes?day=' + DAY)).passes[0].email, 'mum@example.com'); assert.equal((await a.post('/admin/pass', { id: o.id, day: addDays(DAY, 1), branch: 'reem-mall' })).status, 200); assert.equal((await v.post('/pass', { token: o.token })).branch, 'reem-mall'); assert.equal((await a.post('/admin/pass', { id: o.id, day: addDays(today(), -1), branch: 'jbr' })).status, 422); assert.equal((await a.post('/admin/pass', { id: o.id, day: DAY, branch: 'global-village' })).status, 422);
-  const d = await desk(s, 'reem-mall'); await d.post('/staff/admit', { code: o.id, at: 'reem-mall', children: 1, anyway: true, key: key() }); assert.equal((await a.post('/admin/pass', { id: o.id, day: DAY, branch: 'jbr' })).status, 409);
+  const d = await desk(s, 'reem-mall'); await d.post('/staff/admit', { code: o.id, at: 'reem-mall', children: 1, anyway: ANY, key: key() }); assert.equal((await a.post('/admin/pass', { id: o.id, day: DAY, branch: 'jbr' })).status, 409);
 });
 test('pages: addresses, caching, security, and up without a database', async t => {
   const s = await start(t), get = (p, o) => fetch(s.url + p, { redirect: 'manual', ...o }), r = await get('/prices/'); assert.equal(r.status, 200); assert.match(r.headers.get('content-security-policy'), /default-src 'self'/); assert.equal((await get('/prices/', { headers: { 'if-none-match': r.headers.get('etag') } })).status, 304); assert.equal((await get('/prices?x=1')).headers.get('location'), '/prices/?x=1'); assert.equal((await get('/parties-events')).headers.get('location'), '/birthdays/'); assert.equal((await get('/faq/')).headers.get('location'), '/questions/'); assert.equal((await get('/Privacy-Policy?gclid=1')).headers.get('location'), '/privacy/?gclid=1'); assert.equal((await get('/nope/x')).status, 404); assert.match(await (await get('/nope/x')).text(), /rolled away/); assert.equal((await get('/README.md')).status, 404); assert.equal((await get('/live/nothing-here.webp')).status, 404); assert.equal((await get('/passes/my/')).headers.get('x-robots-tag'), 'noindex');
@@ -163,7 +165,22 @@ test('pictures: only WebP, only small enough', async t => {
   const s = await start(t), a = await admin(s), webp = Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.alloc(300, 7)]).toString('base64'); const { src } = await a.post('/admin/picture', { big: webp, small: webp }); assert.match(src, /^live\/\w+$/); const r = await fetch(`${s.url}/${src}.webp`); assert.equal(r.headers.get('content-type'), 'image/webp'); assert.equal((await r.arrayBuffer()).byteLength, 316);
   for (const big of ['', 'x', Buffer.from('<svg onload=alert(1)>').toString('base64'), 'A'.repeat(1.7e6), null]) assert.ok([413, 422].includes((await a.post('/admin/picture', { big, small: webp })).status)); const { n, content } = await a.get('/admin/content'); content.PICTURES.town = { src: 'live/doesnotexist', alt: 'x' }; assert.equal((await a.post('/admin/publish', { n, content })).status, 422); content.PICTURES.town.src = src; assert.equal((await a.post('/admin/publish', { n, content })).status, 200); assert.ok((await (await fetch(s.url + '/prices/')).text()).includes(src + '.webp'));
 });
+test('what three attackers and an office found out', async t => {
+  const s = await start(t), a = await admin(s), v = s.visitor(), ask = more => v.post('/party', { branch: 'jbr', day: addDays(today(), 9), age: 5, children: 14, name: 'Omar', mobile: '0501234567', key: 'the-same-key', ...more });
+  const one = await ask({ child: 'Ali\ud83d' }), two = await ask({ child: 'Ali\ud83d' }), three = await ask({ child: 'Ali', children: 20 }); assert.equal(one.ref, two.ref); assert.notEqual(one.ref, three.ref); // A changed request is another one.
+  const board = await a.get('/admin/parties'); assert.equal(board.parties.length, 2); for (const p of board.parties) encodeURIComponent(p.child); assert.equal((await ask({ key: undefined, child: 'https://evil.example/pay' })).status, 201); assert.equal((await a.get('/admin/parties')).parties[0].child, ''); assert.equal((await ask({ key: undefined, name: 'www.evil.example' })).status, 422);
+  const card = board.parties[0], move = more => a.post('/admin/party', { ref: card.ref, ...more }); await move({ status: 'booked', staff: 'Egg allergy', seen: card.changed ?? 0 }); const late = await move({ status: 'talking', staff: 'x', seen: card.changed ?? 0 }); assert.equal(late.status, 409); assert.equal(late.party.staff, 'Egg allergy'); assert.equal((await move({ day: '2026-01-20' })).status, 422); assert.equal((await move({ day: '0002-01-20' })).status, 422);
+  // A content that cannot be made is not published, and the website stays as it is.
+  const { n, content } = await a.get('/admin/content'), pub = f => { const c = structuredClone(content); f(c); return a.post('/admin/publish', { n, content: c }); }; for (const t of ['See {constructor}', 'It is {play-2}']) { const r = await pub(c => { c.FAQ[0].a = t; }); assert.equal(r.status, 422); assert.match(r.errors[`FAQ/${content.FAQ[0].id}`], /no price called/); } assert.equal((await pub(c => { c.BRANCHES[0].special = { '2027-01-05': ['9-21'] }; })).status, 422);
+  // Two people add a special day to the same branch: both stay. A new question keeps its place at the top.
+  { const b = structuredClone(content), c = structuredClone(content), d = structuredClone(content); b.BRANCHES[0].special = { '2027-01-05': 'closed' }; c.BRANCHES[0].special = { '2027-01-06': 'closed' }; assert.deepEqual(apply(b, changes(content, c)).BRANCHES[0].special, { '2027-01-05': 'closed', '2027-01-06': 'closed' }); d.FAQ.unshift({ id: 'new-one', about: 'visit', q: 'A?', a: 'B' }); [d.FAQ[2], d.FAQ[3]] = [d.FAQ[3], d.FAQ[2]]; assert.deepEqual(apply(content, changes(content, d)).FAQ.map(f => f.id), d.FAQ.map(f => f.id)); }
+  // Moving a pass to where it is, twice: nothing happens. Searching as people do.
+  const o = await buy(s, v); assert.equal((await a.post('/admin/pass', { id: o.id, day: DAY, branch: 'jbr' })).status, 422); s.env.DB.db.prepare('UPDATE orders SET name = ?, find = ? WHERE id = ?').run('Élodie Анна', 'elodie анна mum@example.com +971501234567', o.id); for (const f of ['Élodie', 'elodie', 'АННА', '00971 50 123 4567', '٠٥٠١٢٣٤٥٦٧', o.id.replace('-', ' ').toLowerCase(), `${s.url}/passes/my/#${o.token}`]) assert.equal((await a.get('/admin/passes?find=' + encodeURIComponent(f))).passes.length, 1, f);
+  // A trial pass is worth nothing once real payments are on. Only the browser that bought it gets it without signing in.
+  assert.equal((await s.visitor('9.9.9.9').post('/pass/paid')).status, 404); const d = await desk(s); s.env.PAY = 'stripe'; assert.equal((await d.post('/staff/check', { code: o.id, at: 'jbr' })).status, 409); s.env.PAY = 'test';
+  const x = s.visitor(), { nonce } = await x.post('/admin/start'), proof = await s.ms.sign(s.ms.claims('sara', nonce)); assert.equal((await x.post('/admin/login', { token: proof })).status, 200); const y = s.visitor(); y.jar.ow_nonce = nonce; assert.equal((await y.post('/admin/login', { token: proof })).status, 401);
+});
 test('mobile numbers, as people in the UAE write them', () => {
   for (const n of ['050 123 4567', '0501234567', '00971501234567', '+971 (0)50 123 4567', '971501234567', '٠٥٠١٢٣٤٥٦٧', '۰۵۰۱۲۳۴۵۶۷', '050–123–4567', '050/1234567', '\u202a+971 50 123 4567\u202c', '971 050 123 4567', '501234567']) assert.equal(mobile(n), '+971501234567', n);
-  for (const n of ['04 123 4567', '050 123 456', '050 123 45678', 'abc', '', null, '+9714123456']) assert.equal(mobile(n), null, String(n)); assert.equal(mobile('+44 (0)7700 900123'), '+447700900123'); assert.equal(mobile('0044 7700 900123'), '+447700900123');
+  for (const n of ['04 123 4567', '050 123 456', '050 123 45678', 'abc', '', null, '+9714123456']) assert.equal(mobile(n), null, String(n)); assert.equal(mobile('+44 (0)7700 900123'), '+447700900123'); assert.equal(mobile('0044 7700 900123'), '+447700900123'); assert.equal(mobile('+44 07700 900123'), '+447700900123'); assert.equal(mobile('+966 050 123 4567'), '+966501234567'); assert.equal(mobile('+39 06 1234 5678'), '+390612345678');
 });

@@ -327,10 +327,13 @@ export function journey() {
   // The camera waits, for a moment, for a part of the walk that has not arrived yet, and then until there is enough of it to
   // go on for a while. If it takes too long, the walk goes on without: one photograph gives way to the next.
   const ahead = () => inRooms(clamp(at + Math.sign((drive ? stops[bound] : target) - at) * 0.002, 0, GOAL));
+  let wished = -1e9; // When somebody last wanted to go on.
   const held = () => {
     const moving = drive ? at !== stops[bound] : Math.abs(target - at) > 0.01, way = Math.sign((drive ? stops[bound] : target) - at);
-    if (!moving || film.canWalk(ahead(), stuck && way > 0 ? LEAD : 0)) { stuck = undefined; return false; }
-    if (!stuck) { stuck = performance.now(); setTimeout(wake, SAY + 20); setTimeout(wake, PATIENCE + 20); }
+    if (!moving) return false; // Between two swipes. The patience goes on where it was, or swiping would make it slower.
+    if (film.canWalk(ahead(), stuck && way > 0 ? LEAD : 0)) { stuck = undefined; return false; }
+    const now = performance.now(); if (now - wished > 1500) stuck = undefined; wished = now;
+    if (!stuck) { stuck = now; setTimeout(wake, SAY + 20); setTimeout(wake, PATIENCE + 20); }
     return performance.now() - stuck < PATIENCE;
   };
   // At rest, the camera stands where the film has a whole frame.

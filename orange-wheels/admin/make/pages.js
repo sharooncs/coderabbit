@@ -10,17 +10,17 @@ const span = h => h.split('-').map(Number), hour = t => Number(t.slice(0, 2)) + 
 
 // What can be filled into a text: {play-2h} is the price of two hours, and so on. A text then never disagrees with a price.
 export const tokens = d => {
-  const all = [...d.PLAY, ...d.DROP, ...d.WORKSHOP, ...d.PARTY.extras.map(x => ({ ...x, id: 'extra-' + x.id }))], n = c => d.BRANCHES.filter(b => b.city === c).length;
-  return { ...Object.fromEntries(all.map(x => [x.id, `AED ${x.price}`])), member: `AED ${d.MEMBERSHIP.price}`, 'party-from': String(d.PARTY.from), branches: `${say(d.BRANCHES.length)} locations`, count: say(d.BRANCHES.length), Count: big(say(d.BRANCHES.length)), 'in-abu-dhabi': say(n('Abu Dhabi')), 'in-dubai': say(n('Dubai')), 'in-sharjah': say(n('Sharjah')) };
+  const all = [...d.PLAY, ...d.DROP, ...d.WORKSHOP, ...d.PARTY.extras.map(x => ({ ...x, id: 'extra-' + x.id }))], cities = [...new Set(d.BRANCHES.map(b => b.city))], join = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? ''), many = d.BRANCHES.length, areas = `${say(many)} play ${many === 1 ? 'area' : 'areas'}`, n = c => d.BRANCHES.filter(b => b.city === c).length;
+  return { ...Object.fromEntries(all.map(x => [x.id, `AED ${x.price}`])), member: `AED ${d.MEMBERSHIP.price}`, 'party-from': String(d.PARTY.from), branches: `${say(many)} ${many === 1 ? 'location' : 'locations'}`, areas, Areas: big(areas), places: join(cities), Places: join([...cities].sort((a, b) => n(b) - n(a))), where: join(cities.map(c => `${say(n(c))} in ${c}`)), count: say(d.BRANCHES.length), Count: big(say(d.BRANCHES.length)), 'in-abu-dhabi': say(n('Abu Dhabi')), 'in-dubai': say(n('Dubai')), 'in-sharjah': say(n('Sharjah')) };
 };
 // As plain text, for search engines and AI assistants.
-export const plain = (d, t) => { const f = tokens(d); return String(t ?? '').replace(/\{([\w-]+)\}/g, (all, k) => f[k] ?? all).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/&nbsp;/g, ' ').replace(/<[^>]+>/g, ''); };
+export const plain = (d, t) => { const f = tokens(d); return String(t ?? '').replace(/\{([\w-]+)\}/g, (all, k) => (Object.hasOwn(f, k) ? f[k] : all)).replace(/\[([^[\]]+)\]\([^()]+\)/g, '$1').replace(/&nbsp;/g, ' ').replace(/<\/?[a-z][^>]*>/gi, ''); };
 
 // ---- events: when, in words, and until when they are shown
 export const ends = e => Date.parse(`${e.to}T${e.ends}:00+04:00`);
 export const when = e => {
   const time = `${clock(hour(e.starts))} to ${clock(hour(e.ends))}`, cost = e.price ? `, AED&nbsp;${e.price} per child` : '';
-  return e.from === e.to ? `${sayDay(e.from)}, ${time}${cost}` : `${e.days || 'Every day'}, ${time}, ${sayDay(e.from, { weekday: undefined, year: undefined })} to ${sayDay(e.to, { weekday: undefined })}${cost}`;
+  return e.from === e.to ? `${sayDay(e.from)}, ${time}${cost}` : `${e.days ? `<bdi>${e.days}</bdi>` : 'Every day'}, ${time}, ${sayDay(e.from, { weekday: undefined, year: undefined })} to ${sayDay(e.to, { weekday: undefined })}${cost}`;
 };
 const names = (d, at) => { const n = at.map(id => d.BRANCHES.find(b => b.id === id)?.name).filter(Boolean); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
 export const eventText = (d, e) => `${e.text}${e.at.length ? ` At ${e.at.length === d.BRANCHES.length ? 'every branch' : names(d, e.at)}.` : ''}`;
@@ -28,7 +28,7 @@ export const eventText = (d, e) => `${e.text}${e.at.length ? ` At ${e.at.length 
 const tools = d => {
   const S = d.SITE, f = tokens(d), aed = n => `AED&nbsp;${n}`, call = `<a href="tel:${S.dial}">${S.phoneShown}</a>`;
   // A text: its price tags filled in, [links](/prices/) made, and the phone number made to dial.
-  const rich = t => esc(t).replace(/\{([\w-]+)\}/g, (all, k) => (f[k] ? f[k].replace(/^AED /, 'AED&nbsp;') : all)).replace(/\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/800 ORANGE/g, call);
+  const rich = t => esc(t).replace(/\{([\w-]+)\}/g, (all, k) => (Object.hasOwn(f, k) ? f[k].replace(/^AED /, 'AED&nbsp;') : all)).replace(/\[([^[\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/<a [^>]*>[^]*?<\/a>|800 ORANGE/g, m => (m[0] === '<' ? m : call));
   const e = path => ` data-e="${path}"`;
   // A headline or a line that can be changed in the control room. key is its name, and stays.
   const w = (key, text, tag = 'p', more = '') => `<${tag}${more}${e('WORDS/' + key)}>${rich(d.WORDS[key] ?? text)}</${tag}>`;
@@ -72,7 +72,7 @@ ${listed ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'h
 </head>
 <body class="${['inner-page', tool ? 'tool' : '', cls].filter(Boolean).join(' ')}">
 <a class="skip" href="#main">Skip to the content</a>
-${demo ? '<p class="demo-note">Preview. Payments and passes are made up: no money is taken.</p>\n' : ''}${header(d, '/' + file.replace(/index\.html$/, ''), on)}
+${demo ? demoNote + '\n' : ''}${header(d, '/' + file.replace(/index\.html$/, ''), on)}
 <main id="main" tabindex="-1">
 ${cls === 'desk' ? '' : notice(d, now)}${crumbs.length ? `<nav class="crumbs" aria-label="You are here"><a href="/">Home</a>${crumbs.map(([n, to]) => ` <span aria-hidden="true">/</span> <a href="${to}">${n}</a>`).join('')}</nav>\n` : ''}${body}
 </main>
@@ -84,7 +84,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
     list.push({ file, name, about, html, list: listed });
   };
   const btn = (to, text, cls = '') => `<a class="btn${cls ? ' ' + cls : ''}" href="${to}">${text}</a>`;
-  const hero = (slot, text, h1, line, acts = '', key) => `<header class="hero"${e('PICTURES/' + slot)}>
+  const hero = (slot, text, h1, line, acts = '', key, own = slot) => `<header class="hero"${e('PICTURES/' + own)}>
   <img src="${pic(slot)}" srcset="${pic(slot, true)} 800w, ${pic(slot)} 1600w" sizes="100vw" width="1600" height="900" alt="${alt(slot, text)}" fetchpriority="high">
   <div class="hero-words">${key ? w(key + '-title', h1, 'h1') + w(key + '-line', line) : `<h1>${h1}</h1>${line}`}${acts ? `<p class="acts">${acts}</p>` : ''}</div>
 </header>`;
@@ -95,7 +95,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
 
   // ---------------------------------------------------------------- birthdays
   page({
-    file: 'birthdays/index.html', name: 'Birthdays', title: 'Children’s birthday parties in Dubai, Abu Dhabi and Sharjah', picture: 'party',
+    file: 'birthdays/index.html', name: 'Birthdays', title: `Children’s birthday parties in ${all.Places}`, picture: 'party',
     about: `Birthday parties at Orange Wheels: a private party room, a host, a meal for each child and an hour in all the play zones. ${big(say(PARTY.packages.length))} packages from ${PARTY.from} children and ${say(PARTY.themes.length)} themes.`,
     json: [{ '@type': 'Service', name: 'Children’s birthday party at Orange Wheels', serviceType: 'Birthday party', provider: { '@id': S.url + '/#org' }, areaServed: ['Dubai', 'Abu Dhabi', 'Sharjah'], description: PARTY.includes.map(t => plain(d, t)).join('. '), hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Birthday packages', itemListElement: PARTY.packages.map(p => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: p.name, description: plain(d, p.line) } })) } }],
     body: `${hero('party', 'A children’s birthday party in a private room: a balloon arch, a tall cake with candles, a host in an orange shirt and children at long tables.', 'Their birthday, all looked after', 'A private room, a host and an hour in all the play zones. You bring the birthday child.', `${btn('/birthdays/book/', 'Plan a party')} ${btn(wa(ask), 'Ask on WhatsApp', 'plain')}`, 'birthdays')}
@@ -112,7 +112,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
   <ul class="gallery">${PARTY.themes.map(t => `<li><a href="/birthdays/book/#${t.id}"><img src="/media/party/${t.id}-s.webp" alt="" width="400" height="300" loading="lazy"><span>${esc(t.name)}</span></a></li>`).join('')}</ul>
 </section>
 <section class="band yellow"><h2>How it works</h2>
-  <ol class="steps"><li><h3>Send your wish</h3><p>Branch, date and how many children. It takes about a minute.</p></li><li><h3>We check the room</h3><p>The branch looks at the date and answers with the price, on WhatsApp or by phone.</p></li><li><h3>The date is yours</h3><p>As soon as we have confirmed it and received the deposit. Then we plan the details together.</p></li></ol>
+  <ol class="steps"><li><h3>Send a request</h3><p>Branch, date and how many children. It takes about a minute.</p></li><li><h3>We check the room</h3><p>The branch looks at the date and answers with the price, on WhatsApp or by phone.</p></li><li><h3>The date is yours</h3><p>As soon as we have confirmed it and received the deposit. Then we plan the details together.</p></li></ol>
   <p class="acts">${btn('/birthdays/book/', 'Plan a party', 'dark')}</p>
 </section>
 <section class="band faq"><div><h2>Birthday questions</h2>
@@ -122,7 +122,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
   });
 
   // ---------------------------------------------------------------- the birthday planner
-  const branchOptions = (test, extra = '') => `<option value="">Choose a branch</option>${extra}${[...new Set(BRANCHES.map(b => b.city))].map(c => [c, BRANCHES.filter(b => b.city === c && !b.closed && test(b))]).filter(([, l]) => l.length).map(([c, l]) => `<optgroup label="${c}">${l.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</optgroup>`).join('')}`;
+  const branchOptions = (test, extra = '', why = '') => `<option value="">Choose a branch</option>${extra}${[...new Set(BRANCHES.map(b => b.city))].map(c => [c, BRANCHES.filter(b => b.city === c && !b.closed && (test(b) || why))]).filter(([, l]) => l.length).map(([c, l]) => `<optgroup label="${c}">${l.map(b => (test(b) ? `<option value="${b.id}">${esc(b.name)}</option>` : `<option disabled>${esc(b.name)}: ${why}</option>`)).join('')}</optgroup>`).join('')}`;
   const field = (id, label, input, hint = '') => `<div class="field" data-field="${id}"><label for="${id}">${label}</label>${hint ? `<p class="hint" id="${id}-hint">${hint}</p>` : ''}${input}<p class="wrong" id="${id}-wrong" hidden></p></div>`;
   const group = (id, legend, inside, hint = '') => `<fieldset class="field" data-field="${id}" aria-describedby="${hint ? id + '-hint ' : ''}${id}-wrong"><legend>${legend}</legend>${hint ? `<p class="hint" id="${id}-hint">${hint}</p>` : ''}${inside}<p class="wrong" id="${id}-wrong" hidden></p></fieldset>`;
   const stepper = (id, value, max, label, min = 0) => `<span class="stepper"><button type="button" data-less="${id}" aria-label="One less: ${label}">−</button><input id="${id}" name="${id}" type="text" inputmode="numeric" autocomplete="off" value="${value}" data-min="${min}" data-max="${max}" aria-describedby="${id}-wrong"><button type="button" data-plus="${id}" aria-label="One more: ${label}">+</button></span>`;
@@ -135,6 +135,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
 <div class="ask">
   <h1>Plan a party</h1>
   <noscript><p>This planner needs JavaScript. You can also ask on <a href="${wa(ask)}">WhatsApp</a> or call ${call}.</p></noscript>
+  <p class="heed" id="asked" hidden></p>
   <form id="party" novalidate hidden>
     <p class="where" id="where" role="status"></p>
     <section class="step" data-step="1"><h2 tabindex="-1" class="sr">The party</h2>
@@ -187,9 +188,10 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
   <p class="lead">Show the code at the desk and get your wristbands. <a href="/passes/my/">My passes</a></p>
   <noscript><p>Buying online needs JavaScript. You can always pay at the desk: walk in, there is no need to book.</p></noscript>
   <p class="closed" id="closed" hidden>Passes are not on sale online yet. Walk in as usual and pay at the desk: <a href="/locations/">find your nearest branch</a>.</p>
+  <p class="heed" id="have" hidden></p>
   <p class="failed" id="failed" role="alert" hidden></p>
   <form id="shop" novalidate hidden>
-    ${field('branch', 'Where', `<select id="branch" name="branch" aria-required="true" aria-describedby="branch-wrong">${branchOptions(b => b.passes !== false)}</select>`)}
+    ${field('branch', 'Branch', `<select id="branch" name="branch" aria-required="true" aria-describedby="branch-wrong">${branchOptions(b => b.passes !== false, '', 'pay at the desk')}</select>`)}
     ${group('day', 'Day', '<div class="chips" id="days"></div><input id="day" name="day" type="date" aria-label="Another day" hidden>')}
     ${group('long', 'How long', `<div class="chips wide">${kids.map((p, i) => `<label><input type="radio" name="long" value="${p.id}"${i ? '' : ' checked'}><span>${esc(p.name)}<small>${aed(p.price)}</small></span></label>`).join('')}</div>`)}
     <fieldset class="field" data-field="items" aria-describedby="items-wrong"><legend>Who</legend>
@@ -215,8 +217,8 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
   <section id="pass" hidden></section>
   <section id="passes" hidden></section>
   <form id="ask-code" novalidate hidden><h2 id="ask-title">Bought on another phone?</h2><p>Enter the email address you paid with. We send you a code, no password needed.</p>${field('email', 'Email', '<input id="email" type="email" autocomplete="email" aria-required="true" aria-describedby="email-wrong">')}<button class="btn" type="submit">Send me a code</button></form>
-  <form id="give-code" novalidate hidden><p class="lead">We sent a code to <strong id="to"></strong>. It is good for ten minutes.</p>${field('code', 'Code', '<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-required="true" aria-describedby="code-wrong">')}<button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="resend">Send a new code</button> <button class="link" type="button" id="again">Use another address</button></form>
-  <p class="acts" id="more-passes"><a class="more" href="/passes/">Buy a pass</a></p></div>`,
+  <form id="give-code" novalidate hidden><p class="lead">If there are passes for <strong id="to"></strong>, a code is on its way there. It is good for ten minutes.</p><p>Nothing arrives? You may have paid with another address, for example with Apple Pay.</p>${field('code', 'Code', '<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" aria-required="true" aria-describedby="code-wrong">')}<button class="btn" type="submit">Show my passes</button> <button class="link" type="button" id="resend">Send a new code</button> <button class="link" type="button" id="again">Use another address</button></form>
+  <p class="acts" id="more-passes"><button type="button" class="more" id="all-passes" hidden>All my passes</button> <a class="more" href="/passes/">Buy a pass</a></p></div>`,
   });
   page({
     file: 'staff/index.html', name: 'Desk', title: 'Desk | Orange Wheels', picture: 'front', script: 'desk', tool: true, listed: false, cls: 'desk', about: 'For the team at the desk.',
@@ -224,6 +226,7 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
   <p class="failed" id="failed" role="alert" hidden></p>
   <form id="enter" novalidate hidden>${field('branch', 'Branch', `<select id="branch">${branchOptions(b => b.passes !== false)}</select>`)}${field('pin', 'PIN', '<input id="pin" type="password" inputmode="numeric" autocomplete="off" aria-describedby="pin-wrong">')}<button class="btn" type="submit">Open the desk</button></form>
   <section id="desk" hidden><p class="at"><strong id="at"></strong> <button type="button" class="link" id="leave">Close the desk</button></p>
+    <p class="heed good" id="news" role="status" hidden></p>
     <section id="found" aria-live="assertive" tabindex="-1"></section>
     <div class="camera"><video id="video" playsinline muted hidden></video><button type="button" class="btn" id="camera">Scan with the camera</button></div>
     <form id="typed" novalidate>${field('code', 'Or scan with a hand scanner, or type the code', '<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="OW-XXXXXXXX" aria-describedby="code-wrong">')}<button class="btn line" type="submit">Look up</button></form></section></div>`,
@@ -231,11 +234,11 @@ ${footer(d, on)}${tool ? '' : '\n' + dock(d, on)}
 
   // ---------------------------------------------------------------- locations
   page({
-    file: 'locations/index.html', name: 'Locations', title: 'Locations and opening hours in Dubai, Abu Dhabi and Sharjah | Orange Wheels', picture: 'front',
+    file: 'locations/index.html', name: 'Locations', title: `Locations and opening hours in ${all.Places} | Orange Wheels`, picture: 'front',
     about: `${all.Count} Orange Wheels indoor play areas in the UAE, with opening hours, directions and which ones are open right now.`,
     json: BRANCHES.map(b => place(d, b, now)),
     body: `<section class="band places top-band">
-  <header>${w('locations-title', 'Find your nearest', 'h1')}${w('locations-line', 'Walk in, there is no need to book. Hours can change on public holidays, so call 800 ORANGE before setting out specially.')}</header>
+  <header>${w('locations-title', 'Find your branch', 'h1')}${w('locations-line', 'Walk in, there is no need to book. Hours can change on public holidays, so call 800 ORANGE before setting out specially.')}</header>
   ${filter(d)}
   ${branchList(d, 2)}
   <p class="none" id="none" hidden></p>
@@ -246,14 +249,14 @@ ${promo}`,
     const near = BRANCHES.filter(x => x.city === b.city && x !== b && !x.closed), hours = sayHours(b.hours), soon = specials(b, now), sells = on && b.passes !== false && !b.closed;
     page({
       file: `locations/${b.id}/index.html`, name: b.name, title: `Orange Wheels ${b.name}, ${b.city}: indoor play for children`, picture: 'front', crumbs: [['Locations', '/locations/']], json: [place(d, b, now)],
-      about: `Indoor play area for children from ${AGES} at ${b.name}, ${b.city}. ${b.where}. ${hours.join(', ')}. No booking needed.`,
-      body: `${hero(mineOr(d, b), `The Orange Wheels entrance at ${esc(b.name)}.`, `Orange Wheels ${esc(b.name)}`, `<p>${esc(b.where)}, ${b.city}</p><p class="now big" id="now"></p>`, `${btn(map(b), 'Directions')} ${sells ? btn(`/passes/#${b.id}`, 'Buy a play pass', 'plain') : btn(`tel:${S.dial}`, 'Call 800 ORANGE', 'plain')}`)}
+      about: `Indoor play area for children from ${AGES} at ${b.name}, ${b.city}. ${b.where}. ${b.closed ? 'Closed until further notice.' : `${hours.join(', ')}. No booking needed.`}`,
+      body: `${hero(mineOr(d, b), `The Orange Wheels entrance at ${esc(b.name)}.`, `Orange Wheels ${esc(b.name)}`, `<p>${esc(b.where)}, ${b.city}</p><p class="now big" id="now"></p>`, `${btn(map(b), 'Directions')} ${sells ? btn(`/passes/#${b.id}`, 'Buy a play pass', 'plain') : btn(`tel:${S.dial}`, 'Call 800 ORANGE', 'plain')}`, '', 'at-' + b.id)}
 <section class="band split even" data-branch="${b.id}"${e('BRANCHES/' + b.id)}>
   <div><h2>Opening hours</h2>
-    <table class="hours-table"><tbody>${WEEK.map((n, i) => `<tr data-day="${i}"><th scope="row">${n}</th><td>${sayOpen(span(b.hours.split(' ')[i]))}</td></tr>`).join('')}</tbody></table>
-    ${soon.length ? `<h3 class="quiet">Different on</h3><dl class="prices">${soon.map(([day, h]) => `<div data-until="${day}T23:59:59+04:00"><dt>${sayDay(day, { year: undefined })}</dt><dd>${h === 'closed' ? 'Closed' : sayOpen(span(h))}</dd></div>`).join('')}</dl>` : '<p class="note">Hours can change on public holidays.</p>'}</div>
-  <div><h2>What it costs</h2>${prices(PLAY.filter(p => ['play-2h', 'play-half', 'play-full', 'baby-2h'].includes(p.id)), 'PLAY')}
-    <p>No booking. Walk in whenever we are open. <a class="more" href="/prices/">All prices</a></p></div>
+    ${b.closed ? '<p class="heed">This branch is closed until further notice.</p>' : `<table class="hours-table"><tbody>${WEEK.map((n, i) => `<tr data-day="${i}"><th scope="row">${n}</th><td>${sayOpen(span(b.hours.split(' ')[i]))}</td></tr>`).join('')}</tbody></table>
+    ${soon.length ? `<h3 class="quiet">Different on</h3><dl class="prices">${soon.map(([day, h]) => `<div data-until="${day}T23:59:59+04:00"><dt>${sayDay(day, { year: undefined })}</dt><dd>${h === 'closed' ? 'Closed' : sayOpen(span(h))}</dd></div>`).join('')}</dl>` : '<p class="note">Hours can change on public holidays.</p>'}`}</div>
+  <div><h2>What it costs</h2>${w('per-line', 'Prices are for each child.', 'p', ' class="per"')}${prices(PLAY.filter(p => ['play-2h', 'play-half', 'play-full', 'baby-2h'].includes(p.id)), 'PLAY')}
+    ${w('adults-line', ADULTS, 'p', ' class="note"')}<p>${b.closed ? '' : 'No booking. Walk in whenever we are open. '}<a class="more" href="/prices/">All prices</a></p></div>
 </section>
 ${b.note || b.tips ? `<section class="band yellow split even"${e('BRANCHES/' + b.id)}>${b.tips ? `<div><h2>Getting here</h2><p>${rich(b.tips)}</p></div>` : ''}${b.note ? `<div><h2>Good to know</h2><p>${rich(b.note)}</p></div>` : ''}</section>\n` : ''}<section class="band deep split even"><div><h2>What you’ll find inside</h2><p>Every branch is laid out a little differently. If one thing matters most to your child, call ${call} and ask.</p></div>
   <dl class="rooms">${rooms(ROOMS)}</dl></section>
@@ -267,9 +270,9 @@ ${near.length ? `<section class="band"><h2>Also in ${b.city}</h2><ul class="near
     file: 'prices/index.html', name: 'Prices', title: 'Prices: Stay N Play, Drop N Shop and workshops | Orange Wheels', picture: 'town',
     about: `What a visit to Orange Wheels costs. Two hours of play cost AED ${one('play-2h')}, a half day AED ${one('play-half')} and a full day AED ${one('play-full')}. Babies and toddlers of 17 months and under pay AED ${one('baby-2h')}.`,
     json: [{ '@type': 'OfferCatalog', name: 'Play at Orange Wheels', itemListElement: [...PLAY.map(p => offer('Stay N Play: ' + p.name.toLowerCase(), p.price)), ...DROP.map(p => offer('Drop N Shop: ' + p.name.toLowerCase(), p.price)), offer('Two-hour workshop combo', one('workshop')), offer('Two-hour workshop combo with a meal', one('workshop-meal')), offer('Orange Club membership, one month', MEMBERSHIP.price)] }],
-    body: `${hero('town', 'O-Town: an indoor street with an orange tree, a bakery, a fruit shop and a red barn, and children at play.', 'What a visit costs', 'No booking needed. Walk in whenever we are open.', on ? btn('/passes/', 'Buy a play pass') : btn('/locations/', 'Find your nearest'), 'prices')}
+    body: `${hero('town', 'O-Town: an indoor street with an orange tree, a bakery, a fruit shop and a red barn, and children at play.', 'What a visit costs', 'No booking needed. Walk in whenever we are open.', on ? btn('/passes/', 'Buy a play pass') : btn('/locations/', 'Find a branch'), 'prices')}
 <section class="band split even">
-  <div><h2>Stay N Play</h2>${w('stay-line', 'Come in together. They play, and you join in or take a table at the Orange Café.')}${prices(PLAY, 'PLAY')}${w('adults-line', ADULTS, 'p', ' class="note"')}</div>
+  <div><h2>Stay N Play</h2>${w('stay-line', 'Come in together. They play, and you join in or take a table at the Orange Café.')}${w('per-line', 'Prices are for each child.', 'p', ' class="per"')}${prices(PLAY, 'PLAY')}${w('adults-line', ADULTS, 'p', ' class="note"')}</div>
   <div><h2>Drop N Shop</h2>${w('drop-line', 'Leave them with our Playmates, the play staff, and get your errands done.')}${prices(DROP, 'DROP')}<p class="fact">Call ${call} first to check the arrangements for your child’s age.</p></div>
 </section>
 <section class="band yellow split even"><div><h2>Workshops</h2>${prices(WORKSHOP, 'WORKSHOP')}</div>
@@ -286,13 +289,13 @@ ${promo}`,
     body: `${hero('soft', 'A large climbing frame with nets, tunnels and a rope bridge, and children climbing.', 'The Orange Club', 'Two hours of play, every day. {member} a month for one child.', btn(wa(join), 'Join on WhatsApp'), 'membership')}
 <section class="band split"><div><h2>What you get</h2>${ticks('MEMBERSHIP/gives', MEMBERSHIP.gives)}</div>
   ${detail('balls', BALLS)}</section>
-<section class="band yellow"><h2>When does it pay off?</h2><p class="lead">For a child of 18 months or more, from the ${nth} visit in a month. ${big(say(often))} visits of two hours are ${aed(one('play-2h') * often)}, and the club is ${price('MEMBERSHIP/price', MEMBERSHIP.price)}.</p><p class="acts">${btn(wa(join), 'Join on WhatsApp', 'dark')} ${btn(`tel:${S.dial}`, 'Call 800 ORANGE', 'plain')}</p></section>`,
+<section class="band yellow"><h2>When does it pay off?</h2><p class="lead">For a child of 18 months or more, from the ${nth} visit in a month. ${often === 1 ? 'One visit of two hours is' : `${big(say(often))} visits of two hours are`} ${aed(one('play-2h') * often)}, and the club is ${price('MEMBERSHIP/price', MEMBERSHIP.price)}.${MEMBERSHIP.price > one('play-2h') * 4.4 ? ' If you come once a week, single visits cost less.' : ''}</p><p class="acts">${btn(wa(join), 'Join on WhatsApp', 'dark')} ${btn(`tel:${S.dial}`, 'Call 800 ORANGE', 'plain')}</p></section>`,
   });
 
   // ---------------------------------------------------------------- what's on
   page({
     file: 'whats-on/index.html', name: 'What’s on', title: 'What’s on: camps, workshops and events | Orange Wheels', picture: 'hall',
-    about: 'Camps, workshops and events for children at Orange Wheels in Dubai, Abu Dhabi and Sharjah.',
+    about: `Camps, workshops and events for children at Orange Wheels in ${all.Places}.`,
     json: EVENTS.filter(x => x.at.length).map(x => ({ '@type': 'Event', name: x.name, startDate: `${x.from}T${x.starts}:00+04:00`, endDate: `${x.to}T${x.ends}:00+04:00`, eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode', description: plain(d, x.text), image: `${S.url}/assets/share/hall.jpg`, organizer: { '@id': S.url + '/#org' }, location: x.at.map(id => BRANCHES.find(b => b.id === id)).filter(Boolean).map(b => ({ '@type': 'Place', name: `Orange Wheels ${b.name}`, address: address(b) })) })),
     body: `${hero('hall', 'The middle of the play hall: two Playmates in orange shirts, two parents and a group of children laugh and wave.', 'What’s on', 'Camps, workshops and one-off days.', '', 'events')}
 <section class="band" id="whats-on"${e('EVENTS')}><div class="two events">${EVENTS.map(x => event(x, 2)).join('\n')}</div>
@@ -326,7 +329,7 @@ ${promo}`,
     about: `Orange Wheels is a group of ${all.count} indoor play areas in the United Arab Emirates for children from ${AGES}, with role play, soft play, a toddler corner and a café.`,
     json: [org(S, BRANCHES)],
     body: `${hero('hall', 'The middle of the play hall: two Playmates in orange shirts, two parents and a group of children laugh and wave in front of the big timber tree.', 'A town for small people', `{Count} indoor play areas in the UAE, for children from ${AGES}.`, btn('/', 'Take the walk through'), 'about')}
-<section class="band split even"><div><h2>Orange Wheels in short</h2><dl class="prices facts"><div><dt>What it is</dt><dd>Indoor play areas with a café</dd></div><div><dt>For whom</dt><dd>Children from ${AGES}</dd></div><div><dt>Where</dt><dd>${big(all['in-abu-dhabi'])} in Abu Dhabi, ${all['in-dubai']} in Dubai, ${all['in-sharjah']} in Sharjah</dd></div><div><dt>Two hours of play</dt><dd>${price('PLAY/play-2h', one('play-2h'))}</dd></div><div><dt>Booking</dt><dd>Not needed to play</dd></div><div><dt>Phone</dt><dd>${call} (${S.phoneDigits})</dd></div></dl></div>
+<section class="band split even"><div><h2>Orange Wheels in short</h2><dl class="prices facts"><div><dt>What it is</dt><dd>Indoor play areas with a café</dd></div><div><dt>For whom</dt><dd>Children from ${AGES}</dd></div><div><dt>Where</dt><dd>${big(all.where)}</dd></div><div><dt>Two hours of play</dt><dd>${price('PLAY/play-2h', one('play-2h'))}</dd></div><div><dt>Booking</dt><dd>Not needed to play</dd></div><div><dt>Phone</dt><dd>${call} (${S.phoneDigits})</dd></div></dl></div>
   <div><h2>The rooms</h2><dl class="rooms">${rooms(ROOMS)}</dl></div></section>
 <section class="band deep"><h2>The Playmates</h2>${w('playmates-line', 'That is what we call our play staff. They lead activities for each age, watch over every area, and look after your child when you use Drop N Shop.', 'p', ' class="lead"')}<p class="acts"><a class="more" href="${S.careers}">Work with us</a></p></section>
 ${promo}`,
@@ -356,7 +359,7 @@ ${promo}`,
   });
   if (d.WORDS.terms) page({
     file: 'terms/index.html', name: 'Terms', title: 'Terms and conditions | Orange Wheels', picture: 'front', about: 'The terms and conditions for visits, birthday parties, membership and play passes at Orange Wheels.',
-    body: `<section class="band top-band text"><h1>Terms and conditions</h1><div${e('WORDS/terms')}>${d.WORDS.terms.split(/\n+/).filter(Boolean).map(t => (/^# /.test(t) ? `<h2>${rich(t.slice(2))}</h2>` : `<p>${rich(t)}</p>`)).join('')}</div></section>`,
+    body: `<section class="band top-band text"><h1>Terms and conditions</h1><div${e('WORDS/terms')}>${d.WORDS.terms.split(/\n+/).filter(Boolean).map(t => (/^#{1,3} /.test(t) ? `<h2>${rich(t.replace(/^#+ /, ''))}</h2>` : `<p>${rich(t)}</p>`)).join('')}</div></section>`,
   });
 
   // ---------------------------------------------------------------- not found
@@ -370,6 +373,7 @@ ${promo}`,
 
 // ---------------------------------------------------------------- shared by all pages, and by the home page
 const RULES = 'Come at any time on your day, while your branch is open. Your play time starts when you come in\nShow the QR code at the desk. Each child gets a wristband\nNot everyone there yet? We only count those who come in\nAn adult stays with the children. For Drop N Shop, ask at the desk\nNeed another day? Message us before it starts';
+const demoNote = '<aside class=\"demo-note\" aria-label=\"Preview\">Preview, with made-up payments. Also have a look at the <a href="/admin/">control room</a> and the <a href="/staff/">desk</a>.</aside>';
 const NOTHING = '<p class="lead">Nothing special is planned right now. Playing is always on: <a href="/locations/">find your nearest branch</a>.</p>';
 const mapLink = b => b.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`Orange Wheels ${b.name} ${b.city}`);
 const mineOr = (d, b) => (d.PICTURES['at-' + b.id] ? 'at-' + b.id : 'front');
@@ -382,7 +386,7 @@ const place = (d, b, now) => {
   const S = d.SITE, week = b.hours.split(' '), time = h => `${String(Math.floor(h % 24)).padStart(2, '0')}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`, both = h => { const [a, z] = span(h); return { opens: time(a), closes: z === 24 ? '23:59' : time(z) }; }, play = d.PLAY.map(p => p.price);
   return { '@type': 'EntertainmentBusiness', '@id': `${S.url}/locations/${b.id}/#place`, name: `Orange Wheels ${b.name}`, url: `${S.url}/locations/${b.id}/`, image: d.PICTURES['at-' + b.id] ? `${S.url}/${d.PICTURES['at-' + b.id].src}.webp` : S.url + '/media/pages/front.webp', telephone: S.phone, priceRange: `AED ${Math.min(...play)} to AED ${Math.max(...play)}`, currenciesAccepted: 'AED', address: address(b), parentOrganization: { '@id': S.url + '/#org' }, hasMap: mapLink(b),
     ...(b.closed ? {} : { openingHoursSpecification: [...new Set(week)].map(h => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: WEEK.filter((_, i) => week[i] === h), ...both(h) })) }),
-    ...(specials(b, now).length && { specialOpeningHoursSpecification: specials(b, now).map(([day, h]) => ({ '@type': 'OpeningHoursSpecification', validFrom: day, validThrough: day, ...(h === 'closed' ? { opens: '00:00', closes: '00:00' } : both(h)) })) }) };
+    ...(!b.closed && specials(b, now).length > 0 && { specialOpeningHoursSpecification: specials(b, now).map(([day, h]) => ({ '@type': 'OpeningHoursSpecification', validFrom: day, validThrough: day, ...(h === 'closed' ? { opens: '00:00', closes: '00:00' } : both(h)) })) }) };
 };
 const head = ({ S, title, about, address: at, listed, picture }) => `<meta charset="utf-8">
 <title>${esc(title)}</title>
@@ -397,7 +401,7 @@ ${listed ? `<link rel="canonical" href="${at}">\n<meta name="robots" content="in
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/assets/icon-180.png"><link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>`;
 // One line that somebody in the control room wants every visitor to read. It goes by itself at the end of its last day.
-const notice = (d, now) => { const n = d.NOTICE, over = n.until && n.until < today(now), { rich, e } = tools(d); return !n.text || over ? '' : `<p class="notice"${n.until ? ` data-until="${n.until}T23:59:59+04:00"` : ''}${e('NOTICE')}>${rich(n.text)}${n.link ? ` <a href="${esc(n.link)}">Read more</a>` : ''}</p>\n`; };
+const notice = (d, now) => { const n = d.NOTICE, over = n.until && n.until < today(now), { rich, e } = tools(d); return !n.text || over ? '' : `<aside aria-label="Notice" class="notice"${n.until ? ` data-until="${n.until}T23:59:59+04:00"` : ''}${e('NOTICE')}>${rich(n.text)}${n.link ? ` <a href="${esc(n.link)}">Read more</a>` : ''}</aside>\n`; };
 const LINKS = [['Locations', '/locations/'], ['Prices', '/prices/'], ['What’s on', '/whats-on/'], ['Birthdays', '/birthdays/'], ['Membership', '/membership/'], ['Questions', '/questions/']];
 const header = (d, here, on) => `<header class="top" id="top">
   <a class="logo" href="/" aria-label="Orange Wheels, home"><img src="/assets/logo.svg" alt="Orange Wheels" width="132" height="70"></a>
@@ -405,16 +409,17 @@ const header = (d, here, on) => `<header class="top" id="top">
     <button id="more" type="button" aria-expanded="false" aria-controls="links">Menu</button>
     <div class="links" id="links">
       ${[...LINKS.slice(0, 2), ...(on ? [['Play passes', '/passes/']] : []), ...LINKS.slice(2)].map(([n, to]) => `<a href="${to}"${here.startsWith(to) ? ' aria-current="page"' : ''}>${n}</a>`).join('\n      ')}
-      ${on ? '<a href="/passes/my/" class="menu-only">My passes</a>\n      ' : ''}<a href="https://wa.me/${d.SITE.whatsapp}" class="menu-only">WhatsApp</a>
+      ${on ? '<a href="/passes/my/" class="menu-only">My passes</a>\n      ' : ''}<a href="/schools/" class="menu-only">School visits</a>
+      <a href="https://wa.me/${d.SITE.whatsapp}" class="menu-only">WhatsApp</a>
       <a href="tel:${d.SITE.dial}" class="menu-only">Call ${d.SITE.phoneShown}</a>
     </div>
-    <a class="btn line call" href="tel:${d.SITE.dial}">Call<span> ${d.SITE.phoneShown}</span></a>
+    <a class="btn line call" href="tel:${d.SITE.dial}"><i>Call </i><span>${d.SITE.phoneShown}</span></a>
     <a class="btn book" href="/birthdays/book/">Plan a party</a>
   </nav>
 </header>`;
 // On a phone: the three things people come for, always under the thumb.
 const ICON = { find: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/>', cake: '<path d="M4 20h16M5 20v-7h14v7M5 16c2.300 1.600 4.700 1.600 7 0 2.300 1.600 4.700 1.600 7 0M12 13V9M12 5.500v.500"/>', pass: '<path d="M4 7h16v3.500a1.700 1.700 0 0 0 0 3V17H4v-3.500a1.700 1.700 0 0 0 0-3ZM14 7.500v9" /></path>', call: '<path d="M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3A2 2 0 0 1 18 19.500 14.500 14.500 0 0 1 4.500 6a2 2 0 0 1 2-2Z"/>' };
-const dock = (d, on) => `<nav class="dock" aria-label="Quick actions">${[['/locations/', 'find', 'Find us'], on ? ['/passes/', 'pass', 'Buy a pass'] : [`tel:${d.SITE.dial}`, 'call', 'Call'], ['/birthdays/book/', 'cake', 'Plan a party']].map(([to, icon, n]) => `<a href="${to}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon].replace('</path>', '')}</svg>${n}</a>`).join('')}</nav>`;
+const dock = (d, on) => `<nav class="dock" aria-label="Quick actions">${[['/locations/', 'find', 'Locations'], on ? ['/passes/', 'pass', 'Play passes'] : [`tel:${d.SITE.dial}`, 'call', 'Call'], ['/birthdays/book/', 'cake', 'Plan a party']].map(([to, icon, n]) => `<a href="${to}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[icon].replace('</path>', '')}</svg>${n}</a>`).join('')}</nav>`;
 const footer = (d, on) => { const S = d.SITE; return `<footer>
   <div class="foot">
     <p class="big"><a href="tel:${S.dial}">${S.phoneShown}</a><span>${S.phoneDigits}</span></p>
@@ -443,14 +448,15 @@ ${d.BRANCHES.filter(b => b.city === c).map(b => `    <li data-city="${cityId(c)}
 
 // The home page is written by hand (index.html). Only two things in it come from here: what stands between <!-- made: x -->
 // and <!-- /made -->, and the text of everything with data-e="WORDS/...", once it was changed in the control room.
-export const HOME = { title: 'Orange Wheels: indoor play for children in Dubai, Abu Dhabi and Sharjah' };
+export const HOME = { title: d => `Orange Wheels: indoor play for children in ${tokens(d).Places}` };
 export function home(d, html, { demo = false, now = new Date() } = {}) {
   const S = d.SITE, on = d.PASSES.on || demo, all = tokens(d), { e, rich, price, prices, faq, ticks, event } = tools(d), EVENTS = running(d, now);
-  const about = `Indoor play for children from ${S.ages}, at ${all.count} play areas across Abu Dhabi, Dubai and Sharjah. Walk through the rooms, find your nearest and plan a birthday.`;
+  const about = `Indoor play for children from ${S.ages}, at ${all.areas} across ${all.places}. Walk through the rooms, find your nearest and plan a birthday.`;
   const made = {
-    head: `${head({ S, title: HOME.title, about, address: S.url + '/', listed: true, picture: 'front' })}
+    head: `${head({ S, title: HOME.title(d), about, address: S.url + '/', listed: true, picture: 'front' })}
 <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': S.url + '/#website', url: S.url + '/', name: S.name, inLanguage: 'en', publisher: { '@id': S.url + '/#org' } }, org(S, d.BRANCHES), ...d.BRANCHES.map(b => place(d, b, now))] }).replace(/</g, '\\u003c')}</script>`,
-    'pass-link': on ? '<a href="/passes/">Play passes</a>' : '',
+    'pass-link': on ? '<a href="/passes/">Play passes</a> <a href="/passes/my/" class="menu-only">My passes</a>' : '',
+    demo: demo ? demoNote : '',
     notice: notice(d, now),
     filter: filter(d), list: branchList(d),
     stay: prices(d.PLAY, 'PLAY'), drop: prices(d.DROP, 'DROP'),
@@ -463,6 +469,7 @@ export function home(d, html, { demo = false, now = new Date() } = {}) {
     club: `<p class="price"><strong>${price('MEMBERSHIP/price', d.MEMBERSHIP.price)}</strong> <span>a month, for one child</span></p>\n    ${ticks('MEMBERSHIP/gives', d.MEMBERSHIP.gives)}`,
     faq: faq(d.FAQ.filter(f => f.home), true), foot: footLinks(d, on), dock: dock(d, on),
   };
+  html = html.replace(/(<span data-e="WORDS\/home-line">)[^.]*\./, (_, a) => `${a}${all.Areas} across ${all.places}.`); // As many as there are now.
   for (const [name, text] of Object.entries(made)) {
     const from = `<!-- made: ${name} -->`, a = html.indexOf(from), b = html.indexOf('<!-- /made -->', a);
     if (a < 0 || b < 0) throw new Error(`The home page has no place for "${name}"`);

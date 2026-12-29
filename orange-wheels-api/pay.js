@@ -16,7 +16,7 @@ const stripe = env => {
   // { payment, name, email, mobile } when all of it is there. { odd } when money came, but not what was due.
   const settled = (s, order) => {
     if (s.payment_status !== 'paid' || s.client_reference_id !== order.id) return null;
-    if (s.currency !== 'aed' || s.amount_total !== order.total) return { odd: `${s.amount_total} ${s.currency} instead of ${order.total} aed` };
+    if (s.currency !== 'aed' || s.amount_total !== order.total) return { odd: `${String(s.currency).toUpperCase()} ${s.amount_total / 100} instead of AED ${order.total / 100}` };
     const c = s.customer_details ?? {};
     return { payment: s.payment_intent, name: line(c.name, 80), email: email(c.email) ?? '', mobile: mobile(c.phone) ?? '' };
   };

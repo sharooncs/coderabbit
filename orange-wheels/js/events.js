@@ -3,6 +3,7 @@
 export function events() {
   const tidy = () => {
     for (const e of document.querySelectorAll('[data-until]')) if (!(Date.parse(e.dataset.until) > Date.now())) e.remove();
+    for (const l of document.querySelectorAll('.quiet + dl:empty')) { l.previousElementSibling.remove(); l.remove(); } // "Different on", and nothing under it.
     const section = document.getElementById('whats-on');
     if (!section || section.querySelector('[data-until], .lead')) return;
     if (document.body.classList.contains('inner-page')) { const p = document.createElement('p'); p.className = 'lead'; p.innerHTML = 'Nothing special is planned right now. Playing is always on.'; section.append(p); return; }
