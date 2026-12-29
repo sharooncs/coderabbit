@@ -42,7 +42,7 @@ export async function page(request, env) {
     const res = await env.ASSETS.fetch(request); // Something that is not made here, or an old address.
     return res.status === 404 ? new Response(now.files['404.html'], { status: 404, headers: { ...HEADERS, 'content-type': TYPES.html, 'cache-control': 'no-cache' } }) : res;
   }
-  const tag = `"${now.n}-${STAMP}-${hour}"`, more = { ...(/^(staff|passes\/my|admin)\//.test(file) && { 'x-robots-tag': 'noindex' }) };
+  const tag = `"${now.n}-${STAMP}-${hour}"`, more = { ...(/^(ar\/)?(staff|passes\/my|admin)\//.test(file) && { 'x-robots-tag': 'noindex' }) };
   const headers = { ...HEADERS, ...more, 'content-type': TYPES[file.split('.').pop()], 'cache-control': 'public, max-age=0, must-revalidate', etag: tag };
   return request.headers.get('if-none-match')?.includes(tag) ? new Response(null, { status: 304, headers }) : new Response(request.method === 'HEAD' ? null : text, { headers });
 }
