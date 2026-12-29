@@ -7,7 +7,7 @@ import { branch, sayDay, today } from './rules.js';
 import { mostlyLatin } from './ruleset.js';
 
 menu();
-let at = null, stream = null, scanning = 0, turn = 0, card = null, gave = 0; // card: the pass on screen, { code, done }. gave: when a card with a button was last taken away.
+let at = null, stream = null, scanning = 0, turn = 0, card = null, gave = -1e9; // card: the pass on screen, { code, done }. gave: when a card with a button was last taken away.
 const s = (n, one, many) => `${n} ${n === 1 ? one : many}`, key = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`, touch = matchMedia('(pointer: coarse)');
 const ours = t => /OW-[0-9A-Z]{8}/i.exec(t)?.[0].toUpperCase(), ready = () => { if (!touch.matches) $('code').focus({ preventScroll: true }); };
 const clear = () => { card = null; $('found').replaceChildren(); $('code').value = ''; };

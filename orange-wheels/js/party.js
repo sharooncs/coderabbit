@@ -85,7 +85,7 @@ const again = t => { const f = t.closest('.bad'); if (f) tell(form, checkParty(r
 $('back').addEventListener('click', () => { if (!isBusy(next)) history.back(); });
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  if (isBusy(next) || performance.now() - moved < 700) return; // The second half of a double tap does not send anything.
+  if (isBusy(next) || performance.now() - moved < 450) return; // The second half of a double tap does not send anything.
   const p = read(), { errors, clean } = checkParty(p);
   if (step === 1) {
     if (!tell(form, errors, steps[0])) return;
