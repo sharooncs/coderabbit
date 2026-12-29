@@ -413,3 +413,5 @@ html:lang(ar) :is(input, select, textarea, button) { font-family: inherit; } htm
 /* In the walk every text stands where the picture leaves room for it, in both languages. Only its lines run from right to left. */
 [dir='rtl'] .film .screen, [dir='rtl'] .map { direction: ltr; } [dir='rtl'] :is(.film .words, .film .load, #here, .name, #stop) { direction: rtl; }
 [dir='rtl'] summary::after { margin-inline: 0 4px; } [dir='rtl'] input[dir='ltr'] { text-align: right; }
+@media (max-width: 440px) { .top nav { gap: 2px; } .top nav > a:not(.btn), .top nav > button { padding: 0 7px !important; } .top .call { padding-inline: 15px; } #more::after { flex: none; } }
+@media (max-width: 379px) { .top nav > a[href='#locations'] { display: none; } } /* It is the first button under the headline. */

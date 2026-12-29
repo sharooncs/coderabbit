@@ -33,6 +33,19 @@ between `<!-- made: ... -->` and `<!-- /made -->` are filled in. Do not edit the
 overwrites them. The build, the server and the preview in the control room all use `admin/make/files.js`, so they cannot
 differ. `build.mjs --out=folder --demo` makes a preview that can be clicked through without a server.
 
+### Two languages
+
+Every public page is there twice: `/prices/` and `/ar/prices/`. The Arabic one is never written by hand. The generator makes
+the English page, takes the names and texts of the content from their Arabic versions (`AR` in the content, by address, such
+as `FAQ/book/q`), and looks up every other sentence in `admin/make/words.js`. What the scripts say is in `js/ar.js`.
+
+- A new sentence in a template or a script needs its Arabic in one of these two files. `check.mjs` names every one that lacks it.
+- In the control room, switch the page to "العربية" and write on it. When an English text changes and its Arabic does not, a task
+  appears on the first page.
+- Phones and computers set to Arabic get the Arabic pages by themselves (`TURN` in `pages.js`), until somebody chooses English.
+- In the styles, use `inline-start` and `inline-end` instead of left and right. In the walk the texts stay where the picture
+  leaves room for them, in both languages.
+
 ## How the visit flows
 
 - **A pass** (`passes/`): one screen. The branch is the one they came from or chose last, the day is today if there is still

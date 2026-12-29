@@ -23,6 +23,7 @@ const NEAR = 6;   // How many frames from the camera a frame may be and still be
 const FADE = 5;   // How many frames from its stop a photograph begins to show.
 const SLICE = 320; // Rows of a photograph to hand to the graphics chip at a time.
 
+const ROOT = import.meta.url.replace(/js\/[^/]*$/, ''); // The Arabic page stands in a folder of its own, and shows the same film.
 export class Film {
   constructor({ canvas, photo }, stills, { redraw, progress, begin }) {
     this.painter = new Painter(canvas, () => { this.pasted = undefined; redraw(); });
@@ -51,9 +52,9 @@ export class Film {
     this.set = set;
     let start = 0;
     this.shots = SHOTS[set].map(info => { const shot = { ...info, start }; start += info.frames; return shot; });
-    const list = [{ src: `media/${set}/moves.bin`, size: MOVES[set], kind: 'moves', i: 0, done: bytes => { this.moves = new Moves(bytes, this.shots, GRID[set], SIZE[set]); } }];
+    const list = [{ src: `${ROOT}media/${set}/moves.bin`, size: MOVES[set], kind: 'moves', i: 0, done: bytes => { this.moves = new Moves(bytes, this.shots, GRID[set], SIZE[set]); } }];
     this.shots.forEach((shot, i) => {
-      for (const kind in KINDS) list.push({ src: `media/${set}/${i}.${KINDS[kind]}`, size: shot[kind], kind, i, ...(kind === 'sketch' ? { done: bytes => { shot.pictures = unpack(bytes); } } : { frames: thinned(shot.frames, EVERY[kind]) }) });
+      for (const kind in KINDS) list.push({ src: `${ROOT}media/${set}/${i}.${KINDS[kind]}`, size: shot[kind], kind, i, ...(kind === 'sketch' ? { done: bytes => { shot.pictures = unpack(bytes); } } : { frames: thinned(shot.frames, EVERY[kind]) }) });
     });
     this.moves = null;
     this.files = new Files(list, f => this.rank(f), f => this.changed(f));

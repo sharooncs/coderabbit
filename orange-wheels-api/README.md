@@ -89,12 +89,12 @@ Write these values into a spreadsheet as plain text, never as a formula: visitor
 | --- | --- | --- |
 | `party.asked` | A birthday request | Tell the branch. It is on the board in the control room as well |
 | `party.moved` | Somebody moved it on the board, or changed its date or branch | Update the CRM |
-| `pass.paid` | A pass is paid | Send `link` to `email`. **Without this, they only have the page they are on** |
+| `pass.paid` | A pass is paid | Send `link` to `email`, in Arabic when `language` is `ar`. **Without this, they only have the page they are on** |
 | `pass.used` | Someone is let in | Count the visit |
 | `pass.moved` | The day or the branch was changed | Tell the parent |
 | `pass.refunded` | Money went back. `back` says how much | Pass it on to Google Analytics as a `refund` with the same id |
 | `pay.odd` | Money came, but not the right amount | Look at it in the payment provider's dashboard. No pass was given |
-| `code` | Someone signs in to see their passes | Email the code. **Without this, nobody can sign in** |
+| `code` | Someone signs in to see their passes | Email the code, in Arabic when `language` is `ar`. **Without this, nobody can sign in** |
 | `news` | Someone wants offers, or no longer | Update the mailing list |
 
 If the other side is down, the server keeps the news and tries again.
