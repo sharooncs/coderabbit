@@ -13,8 +13,8 @@ Nothing to install. With Node 22.13 or newer, this serves the website and the bo
     node orange-wheels-api/local.mjs
 
 The website alone runs on any static host. Birthday requests then go by WhatsApp, and passes are not for sale. Opening
-`index.html` straight from disk will not work, because browsers do not load script modules from `file://`. The whole site is about 66 MB, nearly all of it film. A visitor loads one set, wide (about 28 MB)
-or tall for phones (about 24 MB), two files at a time, starting with the ones nearest to where they are. The walk can
+`index.html` straight from disk will not work, because browsers do not load script modules from `file://`. The whole site is about 95 MB, nearly all of it film. A visitor loads one set, wide (about 39 MB)
+or tall for phones (about 30 MB), two files at a time, starting with the ones nearest to where they are. The walk can
 start after about the first 0.5 MB.
 
 ## Change something
@@ -81,7 +81,7 @@ as `FAQ/book/q`), and looks up every other sentence in `admin/make/words.js`. Wh
 
 ## How the walk works
 
-The walk is seven stretches of film, one from each stop to the next. Each stretch ends on the exact frame the next one
+The walk is ten stretches of film, one from each stop to the next. Each stretch ends on the exact frame the next one
 starts with, so together they are one unbroken shot. Every stretch comes twice:
 
 - `N.lite.mp4`, the light version: every third frame, 640 x 360 or 360 x 640, some 250 KB. It loads first, for all
@@ -160,8 +160,8 @@ The stills, the film and everyone in them are computer-generated, modelled on th
 parent is shown. Every branch is laid out a little differently, so details will not match any one of them. The footer
 says so too. The photographs and drawings used as a guide are not in this repository.
 
-The menu on the café screens is the real one, with prices, and it is part of the film. When it changes, still 5 and
-clips 4 and 5 of both sets need to be made again.
+The menu on the café screens is the real one, with prices, and it is part of the film. When it changes, still 8 and
+clips 7 and 8 of both sets need to be made again.
 
 To replace a stretch, encode the clip like this. All clips of a set must share these settings, because they are decoded as
 one film. There must be no B-frames:
@@ -176,7 +176,7 @@ It has every third frame (`EVERY` in `js/media.js`) and the last one, here numbe
 The sketch, `3.bin`, is every third frame as a WebP picture, 624 pixels wide (378 for `tall`): the number of frames, then
 the length of each in bytes (both as 32-bit little-endian integers), then the frames one after another.
 
-`moves.bin` holds the movement of all seven stretches, one after another. An optical flow tool such as OpenCV's gives it:
+`moves.bin` holds the movement of all ten stretches, one after another. An optical flow tool such as OpenCV's gives it:
 for each step from one frame to the next, how far every part of the picture moves, at 9 x 16 places (16 x 9 for `wide`),
 in widths of the picture. For each stretch, first the size of every step, the median distance: one byte, 255 times the
 square root of ten times it. Then, for every fourth step and the last, the shape of the movement: row by row, for each

@@ -1,6 +1,6 @@
 // The film, decoded frame by frame, so that the picture on screen is the exact one for where the camera is.
 // A <video> cannot do that: a brisk walk needs up to 200 frames a second, and a phone will not play or seek that fast.
-// The clips are cut, sized and encoded alike, so all seven are one long film here, numbered from 0.
+// The clips are cut, sized and encoded alike, so all of them are one long film here, numbered from 0.
 
 const BUSY = 8;       // Frames given to the decoder at a time.
 const SPARE = 2;      // Frames kept behind the camera.

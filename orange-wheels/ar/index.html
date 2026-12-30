@@ -76,6 +76,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
   </div>
   <button id="stop" type="button" class="btn plain" hidden>أوقفوا الجولة</button>
 </nav>
+<a class="film-only" id="past" href="#locations">تجاوز الجولة<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
 
 <div class="film" id="film">
   <div class="screen" id="screen">
@@ -87,12 +88,21 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
       <div class="words">
         <h1 data-e="WORDS/home-title">ألعاب داخلية للأطفال من 6 أشهر إلى 8 سنوات</h1>
         <p><span data-e="WORDS/home-line">12 منطقة لعب في أبوظبي ودبي والشارقة. لا حاجة إلى حجز.</span> <span class="film-only">مرّروا للأسفل للدخول.</span></p>
-        <p class="acts"><button class="btn film-only" id="play" type="button">ابدؤوا الجولة</button> <a class="btn plain" href="#locations">اعثروا على فرع</a></p>
+        <p class="acts"><button class="btn film-only" id="play" type="button"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4.5v15l12.500-7.500z" fill="currentColor"/></svg>ابدأوا الجولة</button> <a class="btn plain" href="#locations">اعثروا على فرع</a></p>
+      </div>
+    </section>
+
+    <section class="room right" id="treehouse" data-name="بيت ويلي على الشجرة">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/1.webp"><img src="../media/wide/1.webp" alt="بيت ويلي على الشجرة: بيت خشبي عالٍ على جذوع أشجار، يربطه جسر دائري من الشبك بشجرة كبيرة وبيت ثانٍ صغير. أطفال ينظرون من النافذة ويعبرون الجسر ويتسلقون الشبكة." loading="lazy" fetchpriority="low"></picture>
+      <div class="words">
+        <h2 data-e="WORDS/treehouse-title">هنا يعيش ويلي</h2>
+        <p data-e="WORDS/treehouse-line">نقاط للمراقبة وأنفاق وشبكات وزحليقة. كل تسلّق تمرين على التوازن والتخطيط والشجاعة.</p>
+        <p class="acts"><a class="btn plain" href="../ar/zones/treehouse/">المزيد عن بيت الشجرة</a></p>
       </div>
     </section>
 
     <section class="room" id="o-town" data-name="أو تاون">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/1.webp"><img src="../media/wide/1.webp" alt="أو تاون: بلدة داخلية صغيرة فيها حظيرة حمراء ومخبز وكشك فواكه وعربة برغر. طفل يقود جرّارًا أخضر وآخرون يلعبون حول شجرة برتقال." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/2.webp"><img src="../media/wide/2.webp" alt="أو تاون: بلدة داخلية صغيرة فيها حظيرة حمراء ومخبز وكشك فواكه وعربة برغر. طفل يقود جرّارًا أخضر وآخرون يلعبون حول شجرة برتقال." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/town-title">بلدة كاملة على مقاسهم</h2>
         <p data-e="WORDS/town-line">يشترون الفاكهة، ويديرون المخبز، ويوقفون الجرّار عند الحظيرة. «أو تاون» عالم للعب الأدوار فيه شوارع حقيقية للقيادة، وفي وسطه طاحونة هواء.</p>
@@ -100,15 +110,24 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
     </section>
 
     <section class="room right" id="windmill" data-name="أو تاون" data-spot="الطاحونة">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/2.webp"><img src="../media/wide/2.webp" alt="طاحونة أو تاون: برج بأشرعة خضراء وزحليقة صفراء حلزونية وسط بركة مرسومة. أطفال يلوّحون من الشرفة ويركضون حولها." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/3.webp"><img src="../media/wide/3.webp" alt="طاحونة أو تاون: برج بأشرعة خضراء وزحليقة صفراء حلزونية وسط بركة مرسومة. أطفال يلوّحون من الشرفة ويركضون حولها." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/windmill-title">طاحونة أو تاون</h2>
         <p data-e="WORDS/windmill-line">في وسط البلدة: زحليقة خشبية، وأخرى صفراء تلتف حول البرج، وبركة يعبرونها دون أن تبتل أقدامهم.</p>
       </div>
     </section>
 
+    <section class="room" id="playground" data-name="ساحة اللعب">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/4.webp"><img src="../media/wide/4.webp" alt="ساحة اللعب: مساحة خضراء واسعة فيها تلة عشبية ومنصات للقفز وجسر من الحبال. طفل يزحف خارج النفق البرتقالي وآخر يقف على منصة رافعًا ذراعيه." loading="lazy" fetchpriority="low"></picture>
+      <div class="words">
+        <h2 data-e="WORDS/playground-title">مساحة للركض والقفز والتوازن</h2>
+        <p data-e="WORDS/playground-line">المساحة الخضراء المفتوحة في الوسط: تلة فيها نفق ومنصات للقفز وجسر من الحبال. تنمّي التوازن والثقة وانتظار الدور.</p>
+        <p class="acts"><a class="btn plain" href="../ar/zones/playground/">المزيد عن ساحة اللعب</a></p>
+      </div>
+    </section>
+
     <section class="room right" id="soft-play" data-name="اللعب الآمن">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/3.webp"><img src="../media/wide/3.webp" alt="اللعب الآمن: هيكل تسلق برتقالي من طابقين فيه شبكات ونفق للزحف وزحليقة حمراء حلزونية. طفلان يعبران جسر الحبال أمامه." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/5.webp"><img src="../media/wide/5.webp" alt="اللعب الآمن: هيكل تسلق برتقالي من طابقين فيه شبكات ونفق للزحف وزحليقة حمراء حلزونية. طفلان يعبران جسر الحبال أمامه." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/soft-title">تسلّق وازحف وانزلق</h2>
         <p data-e="WORDS/soft-line">طابقان من الشبكات والأنفاق والزحاليق، وفي الأسفل حوض كرات ينتظرهم.</p>
@@ -116,15 +135,24 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
     </section>
 
     <section class="room" id="toddlers" data-name="الصغار">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/4.webp"><img src="../media/wide/4.webp" alt="ركن الصغار: غرفة خلف جدار أبيض منخفض وبوابة صغيرة، فيها وسائد مستديرة وحوض ضحل من الكرات البرتقالية. أم تجلس مع ثلاثة أطفال صغار." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/6.webp"><img src="../media/wide/6.webp" alt="ركن الصغار: غرفة خلف جدار أبيض منخفض وبوابة صغيرة، فيها وسائد مستديرة وحوض ضحل من الكرات البرتقالية. أم تجلس مع ثلاثة أطفال صغار." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/toddlers-title">ركن أهدأ لأصغرهم</h2>
         <p data-e="WORDS/toddlers-line">لركن الصغار سياجه الخاص وزحاليق منخفضة وأرضية ناعمة، و«رفاق اللعب» دائمًا بالقرب منهم.</p>
       </div>
     </section>
 
+    <section class="room" id="activity-corner" data-name="ركن الأنشطة">
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/7.webp"><img src="../media/wide/7.webp" alt="ركن الأنشطة: أطفال إلى طاولات بيضاء طويلة يرسمون ويشدّون السلايم الأخضر وينظمون الخرز الخشبي. أحد رفاق اللعب بقميص برتقالي يساعدهم وبيت الشجرة خلفهم." loading="lazy" fetchpriority="low"></picture>
+      <div class="words">
+        <h2 data-e="WORDS/crafts-title">أيدٍ صغيرة وأفكار كبيرة</h2>
+        <p data-e="WORDS/crafts-line">ألوان وسلايم وخرز وأشغال يدوية على طاولات كبيرة. تنمّي الصبر ومهارة الأصابع والأفكار الخاصة بهم.</p>
+        <p class="acts"><a class="btn plain" href="../ar/zones/activity-corner/">المزيد عن ركن الأنشطة</a></p>
+      </div>
+    </section>
+
     <section class="room" id="cafe" data-name="المقهى">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/5.webp"><img src="../media/wide/5.webp" alt="مقهى أورنج: منضدة طويلة عليها معجنات تحت نباتات معلقة. الأهل يجلسون إلى طاولات صغيرة مع القهوة." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/8.webp"><img src="../media/wide/8.webp" alt="مقهى أورنج: منضدة طويلة عليها معجنات تحت نباتات معلقة. الأهل يجلسون إلى طاولات صغيرة مع القهوة." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/cafe-title">حان دوركم للجلوس</h2>
         <p data-e="WORDS/cafe-line">تابعوهم من مقهى أورنج مع فنجان قهوة. أو اختاروا خدمة Drop N Shop: يعتني بهم «رفاق اللعب»، فريق اللعب لدينا، بينما تنجزون مشاويركم.</p>
@@ -133,7 +161,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
     </section>
 
     <section class="room" id="party" data-name="عيد الميلاد">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/6.webp"><img src="../media/wide/6.webp" alt="غرفة الحفلات: أطفال حول طاولتين طويلتين وقوس من البالونات ومضيف بقميص برتقالي بجانب كيكة عيد ميلاد عالية." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/9.webp"><img src="../media/wide/9.webp" alt="غرفة الحفلات: أطفال حول طاولتين طويلتين وقوس من البالونات ومضيف بقميص برتقالي بجانب كيكة عيد ميلاد عالية." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/party-title">والآن، ماذا عن عيد الميلاد؟</h2>
         <p data-e="WORDS/party-line">غرفة حفلات خاصة، ومضيف يرفّه عن الأطفال، وطعام لهم، وتقطيع الكيك. وعليكم أنتم إحضار صاحب العيد.</p>
@@ -142,10 +170,10 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
     </section>
 
     <section class="room" id="hall" data-name="صالة اللعب">
-      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/7.webp"><img src="../media/wide/7.webp" alt="وسط صالة اللعب: اثنان من رفاق اللعب بقمصان برتقالية ووالدان ومجموعة أطفال يضحكون ويلوّحون أمام الشجرة الخشبية الكبيرة، وخلفهم الطاحونة ومنطقة اللعب الآمن." loading="lazy" fetchpriority="low"></picture>
+      <picture><source media="(max-aspect-ratio: 1/1)" srcset="../media/tall/10.webp"><img src="../media/wide/10.webp" alt="وسط صالة اللعب: اثنان من رفاق اللعب بقمصان برتقالية ووالدان ومجموعة أطفال يضحكون ويلوّحون أمام الشجرة الخشبية الكبيرة، وخلفهم الطاحونة ومنطقة اللعب الآمن." loading="lazy" fetchpriority="low"></picture>
       <div class="words">
         <h2 data-e="WORDS/hall-title">تعالوا والعبوا</h2>
-        <p><span data-e="WORDS/hall-line">لا حاجة إلى حجز. ادخلوا، و«رفاق اللعب» يتولون الباقي.</span> <span>الألوان والسلايم والخرز جاهزة على طاولات الأشغال.</span></p>
+        <p data-e="WORDS/hall-line">لا حاجة إلى حجز. ادخلوا، و«رفاق اللعب» يتولون الباقي.</p>
         <p class="acts"><a class="btn" href="#locations">اعثروا على فرع</a> <a class="btn plain" href="https://wa.me/971800672643">اسألونا على واتساب</a></p>
       </div>
     </section>

@@ -40,7 +40,7 @@ const tools = d => {
   const prices = (rows, group) => `<dl class="prices">${rows.map(r => `<div><dt>${esc(r.name)}</dt><dd>${price(`${group}/${r.id}`, r.price)}</dd></div>`).join('')}</dl>`;
   const faq = (items, open) => items.map((q, i) => `<details${open && !i ? ' open' : ''}${e('FAQ/' + q.id)}><summary>${esc(q.q)}</summary><p>${rich(q.a)}</p></details>`).join('\n    ');
   const ticks = (path, list) => `<ul class="ticks"${e(path)}>${list.map(t => `<li>${rich(t)}</li>`).join('')}</ul>`;
-  const rooms = list => list.map(x => `<div${e('ROOMS/' + x.id)}><dt>${esc(x.name)}</dt><dd>${rich(x.text)}</dd></div>`).join('');
+  const rooms = list => list.map(x => `<div${e('ROOMS/' + x.id)}><dt>${ZONES.some(z => z.room === x.id) ? `<a href="/zones/${ZONES.find(z => z.room === x.id).at}/">${esc(x.name)}</a>` : esc(x.name)}</dt><dd>${rich(x.text)}</dd></div>`).join('');
   const event = (x, h = 3) => `    <article data-until="${new Date(ends(x)).toISOString()}"${e('EVENTS/' + x.id)}>
       ${x.picture ? `<img src="/${x.picture}-s.webp" alt="" width="800" height="450" loading="lazy">\n      ` : ''}<h${h}>${esc(x.name)}</h${h}>
       <p class="fact">${when(x)}</p>
@@ -49,6 +49,24 @@ const tools = d => {
     </article>`;
   return { S, aed, call, rich, e, w, price, pic, alt, detail, prices, faq, ticks, rooms, event };
 };
+// The play zones that have a page of their own: what there is to do, and what it helps a child with. room: which of ROOMS it is.
+const ZONES = [
+  { at: 'treehouse', room: 'treehouse', picture: 'treehouse', name: 'Wheely’s Treehouse', h1: 'Up where Wheely lives', line: 'A tall timber house, a little one and a big tree, joined by bridges of net. Climb up, look out, and slide back down.',
+    alt: 'Wheely’s Treehouse: a tall timber house on tree-trunk legs, joined by a round net bridge to a big tree and a second little house. Children look out of the window, cross the bridge and climb the net.',
+    about: 'Wheely’s Treehouse at Orange Wheels: lookouts, tunnels, nets and a slide for children, and what climbing it helps them learn.',
+    todo: ['Look out over the whole play hall from the windows of the tall house', 'Cross the round net bridge around the big tree', 'Climb the net up to the little house', 'Find the way through the tunnels, and take the slide down'],
+    gives: [['Balance and strength', 'Nets and bridges give way a little under every step. Arms, legs and middle learn to work together.'], ['Courage', 'Every child decides how high to go today. Next time it is often one step higher.'], ['Planning', 'Which way up, and which way down? They work out a route, try it and remember it.']] },
+  { at: 'playground', room: 'playground', picture: 'playground', name: 'The Playground', h1: 'Room to run, jump and balance', line: 'The open green in the middle of it all: a hill with a tunnel through it, stepping pods and a rope bridge.',
+    alt: 'The Playground: a wide green with a grass hill, stepping pods and a rope bridge. A child crawls out of the orange tunnel, another stands on a pod with both arms in the air.',
+    about: 'The Playground at Orange Wheels: a green hill with a tunnel, stepping pods and a rope bridge for children, and what playing there helps them learn.',
+    todo: ['Crawl through the tunnel in the hill, or run over the top', 'Hop from one stepping pod to the next', 'Cross the rope bridge, one careful step at a time', 'Sit down on the round bench under the big tree'],
+    gives: [['Balance', 'Pods, planks and a bridge that swings: each asks for a different kind of steady feet.'], ['Confidence', 'There is space to run, stop and turn. Children learn how fast they can go and still be in charge.'], ['Taking turns', 'Everyone wants to go through the tunnel. Waiting, asking and cheering for the others is part of the game.']] },
+  { at: 'activity-corner', room: 'crafts', picture: 'crafts', name: 'Activity Corner', h1: 'Little hands, big ideas', line: 'Paint, slime, beads and crafts at big tables, with the Playmates to help.',
+    alt: 'The Activity Corner: children at long white tables paint, stretch green slime and thread wooden beads. A Playmate in an orange shirt helps, and the treehouse stands behind them.',
+    about: 'The Activity Corner at Orange Wheels: painting, slime, beads and crafts for children, and what making things helps them learn.',
+    todo: ['Paint a picture', 'Stretch, squeeze and fold slime', 'Thread beads on a string', 'Colour in an activity sheet, or make something with the Playmates'],
+    gives: [['Clever fingers', 'Holding a brush and threading a bead train the same small muscles that will hold a pencil.'], ['Patience', 'A string of beads takes a while. Finishing it is worth a lot.'], ['Ideas of their own', 'Nobody has to paint the sky blue. They choose, try, and show you the result.']] },
+];
 const CAKE = 'A three-tier birthday cake in pale orange buttercream, decorated with orange slices, with its candles lit.', BALLS = 'A yellow ball that has rolled out of the ball pit onto the grass, with the climbing frame behind.';
 const ADULTS = 'One adult comes in with each child. The additional price is for anyone else.';
 const running = (d, now) => d.EVENTS.filter(x => !x.hidden && ends(x) > now.getTime()).sort((a, b) => a.from.localeCompare(b.from));
@@ -306,6 +324,16 @@ ${promo}`,
   ${EVENTS.length ? '' : NOTHING}</section>
 <section class="band yellow"><h2>Also at Orange Wheels</h2><dl class="rooms"><div><dt>Workshops</dt><dd>A two-hour workshop combo is ${price('WORKSHOP/workshop', one('workshop'))}, or ${price('WORKSHOP/workshop-meal', one('workshop-meal'))} with a meal.</dd></div><div><dt>Tinker Tots AM</dt><dd>Our morning programme for toddlers with a parent. Included in Orange Club membership.</dd></div><div><dt>The 5PM Club</dt><dd>Our daily after-school programme. Included in Orange Club membership.</dd></div></dl><p class="acts">${btn(S.social.Instagram, 'News on Instagram', 'dark')}</p></section>`,
   });
+
+  // ---------------------------------------------------------------- the play zones
+  ZONES.forEach((z, i) => { const next = ZONES[(i + 1) % ZONES.length]; page({
+    file: `zones/${z.at}/index.html`, name: z.name, title: `${z.name}: indoor play | Orange Wheels`, picture: z.picture, about: z.about,
+    body: `${hero(z.picture, z.alt, z.h1, z.line, `${on ? btn('/passes/', 'Buy a play pass') : btn('/locations/', 'Find a branch')} ${btn('/prices/', 'See the prices', 'plain')}`, 'zone-' + z.at)}
+<section class="band split even"><div><h2>What there is to do</h2><ul class="ticks">${z.todo.map(t => `<li>${t}</li>`).join('')}</ul></div>
+  <div><h2>What it helps your child with</h2><dl class="rooms">${z.gives.map(([n, t]) => `<div><dt>${n}</dt><dd>${t}</dd></div>`).join('')}</dl></div></section>
+<section class="band yellow"><h2>Before you come</h2><p class="lead">Walk in whenever we are open, there is no need to book. Every branch is laid out a little differently, so call ${call} if you are coming for this zone in particular.</p><p class="acts">${btn('/locations/', 'Find a branch', 'dark')} ${btn(`/zones/${next.at}/`, `Next: ${next.name}`, 'plain')}</p></section>
+${promo}`,
+  }); });
 
   // ---------------------------------------------------------------- questions
   page({

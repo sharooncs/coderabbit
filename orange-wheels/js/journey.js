@@ -77,7 +77,8 @@ export function journey() {
     const { name, spot } = r.dataset;
     return `<li${rooms[i + 1]?.dataset.spot ? ' class="pair"' : ''}><a href="#${r.id}">${ICONS[r.id]}<span class="name">${spot ? `${name} ${spot.toLowerCase()}` : name}</span></a></li>`;
   }).join('');
-  const links = [...list.querySelectorAll('a')], names = links.map(a => a.textContent);
+  const links = [...list.querySelectorAll('a')], names = links.map(a => a.textContent), leave = $('past');
+  map.style.setProperty('--n', rooms.length);
 
   // ---- moving
   const pageY = s => origin + s * seg;
@@ -138,7 +139,7 @@ export function journey() {
     $('stop').hidden = false; $('stop').focus({ preventScroll: true });
     drive = dt => {
       const off = Math.abs(p - stops[nearest(p)]);
-      pace += (0.035 + 0.185 * smooth(0.06, 0.22, off) - pace) * Math.min(1, dt * 1.8); // Slower where there is something to read.
+      pace += (0.042 + 0.3 * smooth(0.06, 0.22, off) - pace) * Math.min(1, dt * 1.8); // Slower where there is something to read.
       p += pace * dt;
       return p >= GOAL ? { p: GOAL, done: true } : { p };
     };
@@ -315,7 +316,7 @@ export function journey() {
 
     const past = y > origin + END * seg + 1;
     film.pause(past && at === target); // Not while the camera still has some way to go.
-    flag(map, 'away', past);
+    flag(map, 'away', past); flag(leave, 'away', past || at > GOAL - 0.5); // At the last stop the way on is there anyway.
     flag(menu, 'light', past);
     flag(menu, 'solid', past);
     flag(menu, 'sign', p < (tall.matches ? 0.22 : 0.16));
