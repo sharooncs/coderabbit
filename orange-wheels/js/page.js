@@ -1,5 +1,6 @@
 import { menu } from './menu.js';
 import { events } from './events.js';
+import { row } from './row.js';
 import { places } from './places.js';
 import { marketing } from './marketing.js';
 import { status, today, weekday } from './hours.js';
@@ -10,6 +11,7 @@ import { lead, others } from './maps.js';
 menu();
 marketing();
 events();
+row();
 if (document.getElementById('list')) places();
 const here = document.querySelector('[data-branch]');
 if (here) { // Is this branch open right now? And whoever looks at its page is likely to mean this one in the forms, too.

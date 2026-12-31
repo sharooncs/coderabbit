@@ -64,7 +64,6 @@ main:focus { outline: none; }
 .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px clamp(22px, 3.4vw, 54px); margin-top: 34px; }
 .ways li { padding-top: 18px; border-top: 3px solid var(--ink); } .ways h2 { font-size: 27px; } .ways .acts { margin: 14px 0; }
 .big-number { margin: 14px 0; font: 600 34px/48px var(--display); }
-.events h3 { font-size: 27px; }
 
 .hours-table { width: 100%; margin-top: 16px; border-collapse: collapse; border-top: 2px solid var(--ink); }
 .hours-table th, .hours-table td { padding: 8px 0; border-bottom: 1px solid rgb(18 55 42 / .22); text-align: start; font-weight: 500; }
@@ -169,7 +168,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .pass-list li { list-style: none; } .answer { margin-top: 14px; } .answer .who { margin-top: 14px; border-top: 1px solid rgb(255 255 255 / .4); } .answer .row { border-color: rgb(255 255 255 / .4); } .answer.look .who, .answer.look .row { border-color: rgb(31 15 2 / .3); } .answer .acts .btn { min-height: 58px; font-size: 20px; } .answer h2 { font-size: clamp(32px, 6vw, 46px); } .oops { margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: #fff; color: #a11d16; }
 #found:not(:empty) { margin-bottom: 20px; }
 .inner-page .now.big { font-size: 18px; } .hero .now.big.open { color: #fff; } .hero .now.big.open::before { background: #59d86b; }
-.hero img { object-position: 50% 42%; } .band h2 + .prices { margin-top: 16px; } .events img { border-radius: 16px; margin-bottom: 14px; } .events h2 { font-size: 27px; }
+.hero img { object-position: 50% 42%; } .band h2 + .prices { margin-top: 16px; }
 @media (min-width: 1900px) { .themes-band .gallery { max-width: 1500px; } .hero { min-height: 720px; } .hero img { object-position: 50% 30%; } }
 .list .mine-first { background: linear-gradient(90deg, rgb(255 178 44 / .28), transparent); }
 @media (max-width: 420px) { .pair { gap: 0 14px; } .pair .stepper, .row .stepper { grid-template-columns: 46px 46px 46px; } .pair .stepper button, .row .stepper button { height: 46px; } }

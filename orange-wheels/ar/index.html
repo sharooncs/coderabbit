@@ -278,21 +278,13 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
 
 <!-- made: events -->
 <section class="band" id="whats-on" tabindex="-1" data-e="EVENTS">
-  <h2>الفعاليات</h2>
-  <div class="two">
-    <article data-until="2027-01-01T10:00:00.000Z" data-e="EVENTS/winter-camp">
-      <h3>المخيم الشتوي</h3>
-      <p class="fact"><bdi>من الاثنين إلى الجمعة</bdi>، من 9 ص إلى 2 م، من 14 ديسمبر إلى 1 يناير 2027</p>
-      <p>ثلاثة أسابيع من الأشغال والتجارب والاكتشاف في ستوديو «ويلي» الشتوي، للأعمار من 3 إلى 10 سنوات. يبدأ المخيم الساعة 10 ص في ند الشبا مول والممشى، وكذلك أيام الجمعة في نخلة جميرا مول. الفروع المشاركة: سيركل مول ونخلة جميرا مول وتاون سنتر جميرا وند الشبا مول وريم مول والوحدة مول والراحة مول والممشى.</p>
-      <p><a class="more" href="tel:800672643">اتصلوا على ⁦800 ORANGE⁩ لحجز مكان</a></p>
-    </article>
-    <article data-until="2026-12-31T14:00:00.000Z" data-e="EVENTS/lil-chef">
-      <h3>الشيف الصغير: اصنع البيتزا بنفسك</h3>
-      <p class="fact">الخميس، 31 ديسمبر 2026، من 4 م إلى 6 م، 149&nbsp;درهم لكل طفل</p>
-      <p>يصنع الطهاة الصغار البيتزا بأنفسهم في مقهى أورنج. اتصلوا للحجز ولمعرفة الفروع المشاركة.</p>
-      <p><a class="more" href="tel:800672643">اتصلوا على ⁦800 ORANGE⁩ للحجز</a></p>
-    </article>
-  </div>
+  <div class="show"><div class="show-head"><h2>الفعاليات</h2></div>
+  <ul class="posters">
+<li class="poster" id="tinker-tots"><div class="poster-top"><img data-e="PICTURES/tots" src="../media/pages/tots-s.webp" srcset="../media/pages/tots-s.webp 800w, ../media/pages/tots.webp 1600w" sizes="(max-width: 600px) 80vw, 440px" alt="جلسة صباحية: صغار مع آبائهم وأمهاتهم في نصف دائرة على الأرضية الناعمة يهزّون الماراكاس ويصفّقون حول إحدى رفيقات اللعب بقميص برتقالي وهي تضحك." width="800" height="600" loading="lazy"><span class="poster-when" data-e="WORDS/club-tinker-tots-when">صباح كل يوم عمل</span></div><div class="poster-in"><h3 data-e="WORDS/club-tinker-tots-name">تينكر توتس الصباحي</h3><p data-e="WORDS/club-tinker-tots-text">صباح ممتع للصغار مع أحد الوالدين بإرشاد رفاق اللعب.</p><p class="free" data-e="WORDS/club-free">مجانًا للأعضاء في كل أيام العمل</p><p class="acts"><a class="more" href="../ar/membership/">انضموا إلى نادي أورنج</a></p></div></li>
+<li class="poster" id="five-pm-club"><div class="poster-top"><img data-e="PICTURES/five" src="../media/pages/five-s.webp" srcset="../media/pages/five-s.webp 800w, ../media/pages/five.webp 1600w" sizes="(max-width: 600px) 80vw, 440px" alt="لعبة بعد المدرسة: أطفال وآباء وأمهات وأحد رفاق اللعب بقميص برتقالي يرفعون مظلة كبيرة ملوّنة تتقافز فوقها الكرات." width="800" height="600" loading="lazy"><span class="poster-when" data-e="WORDS/club-five-pm-club-when">كل يوم عمل الساعة 5 م</span></div><div class="poster-in"><h3 data-e="WORDS/club-five-pm-club-name">نادي الخامسة</h3><p data-e="WORDS/club-five-pm-club-text">نادينا بعد المدرسة للعقول الصغيرة الفضولية بإرشاد رفاق اللعب.</p><p class="free" data-e="WORDS/club-free">مجانًا للأعضاء في كل أيام العمل</p><p class="acts"><a class="more" href="../ar/membership/">انضموا إلى نادي أورنج</a></p></div></li>
+<li class="poster" id="winter-camp" data-until="2027-01-01T10:00:00.000Z" data-e="EVENTS/winter-camp"><div class="poster-top"><img src="../media/pages/camp-s.webp" srcset="../media/pages/camp-s.webp 800w, ../media/pages/camp.webp 1600w" sizes="(max-width: 600px) 80vw, 440px" alt="" width="800" height="600" loading="lazy"><span class="poster-when">حتى 1 يناير</span></div><div class="poster-in"><h3>المخيم الشتوي</h3><p>ثلاثة أسابيع من الأشغال والتجارب والاكتشاف في ستوديو «ويلي» الشتوي، للأعمار من 3 إلى 10 سنوات.</p><p class="acts"><a class="more" href="tel:800672643">اتصلوا على ⁦800 ORANGE⁩ لحجز مكان</a><a class="more" href="../ar/whats-on/#winter-camp">كل التفاصيل</a></p></div></li>
+<li class="poster" id="lil-chef" data-until="2026-12-31T14:00:00.000Z" data-e="EVENTS/lil-chef"><div class="poster-top"><img src="../media/pages/pizza-s.webp" srcset="../media/pages/pizza-s.webp 800w, ../media/pages/pizza.webp 1600w" sizes="(max-width: 600px) 80vw, 440px" alt="" width="800" height="600" loading="lazy"><span class="poster-when">31 ديسمبر, من 4 م إلى 6 م</span></div><div class="poster-in"><h3>الشيف الصغير: اصنع البيتزا بنفسك</h3><p>يصنع الطهاة الصغار البيتزا بأنفسهم في مقهى أورنج.</p><p class="acts"><a class="more" href="tel:800672643">اتصلوا على ⁦800 ORANGE⁩ للحجز</a><a class="more" href="../ar/whats-on/#lil-chef">كل التفاصيل</a></p></div></li>
+  </ul></div>
   <p><a class="more" href="../ar/whats-on/">جميع الفعاليات</a></p>
 </section>
 <!-- /made -->
@@ -317,7 +309,7 @@ addEventListener('error', e => { const lost = /js\/main\.js$/.test(e.target.src)
     <h2 data-e="WORDS/club-title">عضوية نادي أورنج</h2>
     <!-- made: club -->
 <p class="price"><strong><span data-e="MEMBERSHIP/price">739&nbsp;درهم</span></strong> <span>شهريًا لطفل واحد</span></p>
-    <ul class="ticks" data-e="MEMBERSHIP/gives"><li>ساعتان من اللعب كل يوم بزيارة واحدة يوميًا</li><li>في أي فرع في الإمارات ما عدا القرية العالمية</li><li>نصف السعر على الساعات الإضافية والورش</li><li>خصم 15% على باقة أعياد الميلاد «أورنج ألترا»</li><li>خصم 15% للإخوة والأخوات</li><li>خصم 10% في المتجر والمقهى</li><li>برنامج «تينكر توتس» الصباحي للصغار مع أحد الوالدين</li><li>«نادي الخامسة»، برنامجنا اليومي بعد المدرسة</li></ul>
+    <ul class="ticks" data-e="MEMBERSHIP/gives"><li>ساعتان من اللعب كل يوم بزيارة واحدة يوميًا</li><li>في أي فرع في الإمارات ما عدا القرية العالمية</li><li>نصف السعر على الساعات الإضافية والورش</li><li>خصم 15% على باقة أعياد الميلاد «أورنج ألترا»</li><li>خصم 15% للإخوة والأخوات</li><li>خصم 10% في المتجر والمقهى</li><li>برنامج «تينكر توتس» الصباحي للصغار مع أحد الوالدين، مجانًا في كل أيام العمل</li><li>«نادي الخامسة»، برنامجنا بعد المدرسة، مجانًا في كل أيام العمل</li></ul>
 <!-- /made -->
     <p class="acts"><a class="btn dark" href="https://wa.me/971800672643?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%20%D8%A3%D9%88%D8%B1%D9%86%D8%AC%20%D9%88%D9%8A%D9%84%D8%B3%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D9%86%D8%B6%D9%85%D8%A7%D9%85%20%D8%A5%D9%84%D9%89%20%D9%86%D8%A7%D8%AF%D9%8A%20%D8%A3%D9%88%D8%B1%D9%86%D8%AC.">انضموا عبر واتساب</a> <a class="more" href="../ar/membership/">تعرّفوا على النادي</a></p>
   </div>

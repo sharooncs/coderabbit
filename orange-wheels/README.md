@@ -133,6 +133,7 @@ on down the page as usual.
 | `js/hours.js`, `js/places.js` | "Open until 10pm", in Gulf time whatever the visitor's clock says, and the filter |
 | `js/menu.js` | The menu on small screens, and the mark on the section being read |
 | `js/events.js` | Takes each item under "What's on" off the page when it ends (`data-until`) |
+| `js/row.js` | The swipe row under "What's on": arrows, and dots that say where one is. The two clubs in front are `CLUBS` in `admin/make/pages.js`; their words and pictures are changed in the control room |
 | `js/ruleset.js`, `js/rules.js` | What makes a request or a pass valid, and what it costs. The server uses the same rules |
 | `live/data.js` | The facts the scripts need. Written with the pages |
 | `js/party.js`, `js/passes.js`, `js/my.js`, `js/desk.js` | The birthday planner, the pass shop, a pass with its QR code, the desk |
