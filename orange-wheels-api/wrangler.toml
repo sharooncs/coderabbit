@@ -1,0 +1,26 @@
+# Cloudflare: the website, the bookings and the control room in one. Set-up is in README.md.
+name = "orange-wheels"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "../orange-wheels"
+binding = "ASSETS"
+not_found_handling = "404-page"
+# Pages are made by the worker, from what was published last. Films, pictures, styles and scripts go straight out, for free.
+run_worker_first = ["/*", "!/media/*", "!/assets/*", "!/css/*", "!/js/*", "!/admin/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "orange-wheels"
+database_id = "" # From: npx wrangler d1 create orange-wheels
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+SITE = "https://orangewheels.com"
+PAY = ""        # "stripe" to sell passes, "test" on a trial website only, empty: passes are not sold
+NOTIFY_URL = "" # Where new requests, passes and codes are sent: Make.com, Zoho Flow, Odoo
+MS_TENANT = ""  # Microsoft 365: "Directory (tenant) ID" of the control room. See README.md. Neither of the two is a secret.
+MS_CLIENT = ""  # Microsoft 365: "Application (client) ID" of the control room

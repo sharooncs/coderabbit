@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Control room | Orange Wheels</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f5ecda">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../assets/icon-180.png">
+<link rel="preload" href="../assets/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main id="door" class="door" hidden>
+  <img src="../media/pages/front.webp" alt="">
+  <div>
+    <img class="logo" src="../assets/logo.svg" alt="Orange Wheels" width="190" height="101">
+    <h1>Control room</h1>
+    <p>Change the website, answer birthday parents, see today’s passes.</p>
+    <p class="failed" id="failed" role="alert" hidden></p>
+    <button type="button" class="ms" id="enter"><svg viewBox="0 0 21 21" width="21" height="21" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg><span id="enter-text">Sign in with Microsoft</span></button>
+    <p class="hint" id="door-hint">With your work account. Only for people who were given access.</p>
+  </div>
+</main>
+<div id="room" hidden>
+  <a class="skip" href="#stage">Skip to the content</a>
+  <header class="bar">
+    <a class="logo" href="#today" aria-label="Orange Wheels control room, today"><img src="../assets/logo.svg" alt="" width="104" height="55"></a>
+    <nav id="tabs" aria-label="Control room"></nav>
+    <div class="me"><span id="points" role="status"></span><button type="button" id="me" aria-haspopup="true" aria-expanded="false"></button><div id="me-menu" hidden></div></div>
+  </header>
+  <main id="stage" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:2em;font:18px sans-serif">The control room needs JavaScript.</p></noscript>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

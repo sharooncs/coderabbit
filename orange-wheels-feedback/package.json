@@ -1,0 +1,9 @@
+{
+  "name": "orange-wheels-feedback",
+  "private": true,
+  "type": "module",
+  "description": "The chat on the test website that collects feedback",
+  "scripts": { "test": "node --test test.mjs", "build": "node build.mjs" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0", "@azure/functions": "^4.17.1" },
+  "devDependencies": { "azurite": "^3.38.0", "esbuild": "^0.25.0" }
+}

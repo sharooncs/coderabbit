@@ -1,0 +1,10 @@
+// What is over goes from the page by itself: events, special opening hours, and the notice at the top. The server leaves
+// them out as well, but a page may stay open for days.
+export function events() {
+  const tidy = () => {
+    for (const e of document.querySelectorAll('[data-until]')) if (!(Date.parse(e.dataset.until) > Date.now())) e.remove();
+    for (const l of document.querySelectorAll('.quiet + dl:empty')) { l.previousElementSibling.remove(); l.remove(); } // "Different on", and nothing under it.
+  };
+  tidy();
+  setInterval(tidy, 60e3);
+}
