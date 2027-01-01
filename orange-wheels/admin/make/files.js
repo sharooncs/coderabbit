@@ -1,6 +1,6 @@
 // From one version of the content to every file of the website that depends on it. Used by the build (orange-wheels-build),
 // by the server when somebody publishes, and by the control room for its preview: the same code, so they cannot differ.
-import { pages, home, plain, when, eventText, tokens, ends, CLUBS, FREE } from './pages.js';
+import { pages, home, plain, when, eventText, tokens, ends, places, CLUBS, CLUBS_AT, FREE } from './pages.js';
 import { sayHours, sayDay, clock } from '../../js/hours.js';
 import { within } from '../../js/say.js';
 import { arabic, arabicPages, page as inArabic } from './arabic.js';
@@ -71,7 +71,7 @@ Every branch is laid out a little differently.
 
 **What is on**
 
-${CLUBS.map(c => { const said = (k, x) => t(d.WORDS[`club-${c.id}-${k}`] ?? x); return `- ${said('name', c.name)}: ${said('when', c.when).toLowerCase()}. ${said('text', c.text)} ${t(d.WORDS['club-free'] ?? FREE)}.`; }).join('\n')}
+${CLUBS.map(c => { const said = (k, x) => t(d.WORDS[`club-${c.id}-${k}`] ?? x); return `- ${said('name', c.name)}: ${said('when', c.when)}. ${said('text', c.text)} ${places(d, CLUBS_AT)} ${t(d.WORDS['club-free'] ?? FREE)}. Everyone else calls 800 ORANGE.`; }).join('\n')}
 ${events.length ? `${events.map(e => `- ${e.name}: ${t(when(e))}. ${t(eventText(d, e))}`).join('\n')}\n` : ''}
 **Questions**
 

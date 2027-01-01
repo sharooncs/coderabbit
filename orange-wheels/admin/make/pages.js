@@ -27,7 +27,8 @@ export const when = e => {
 // In a word or two, for the picture: until when, or on which day.
 const short = e => { const day = (x, more) => sayDay(x, { year: undefined, ...more }); return e.from === e.to ? `${day(e.from, { weekday: undefined })}, ${lang === 'en' ? `${clock(hour(e.starts))} to ${clock(hour(e.ends))}` : sayOpen([hour(e.starts), hour(e.ends)])}` : lang === 'en' ? `Until ${day(e.to, { weekday: undefined })}` : `حتى ${day(e.to, { weekday: undefined })}`; };
 const names = (d, at) => { const n = at.map(id => d.BRANCHES.find(b => b.id === id)?.name).filter(Boolean); return join(n); };
-export const eventText = (d, e) => { const every = e.at.length === d.BRANCHES.length; return `${e.text}${e.at.length ? (lang === 'en' ? ` At ${every ? 'every branch' : names(d, e.at)}.` : ` الفروع المشاركة: ${every ? 'جميع الفروع' : names(d, e.at)}.`) : ''}`; };
+export const places = (d, at) => { const every = at.length === d.BRANCHES.length; return !at.length ? '' : lang === 'en' ? `At ${every ? 'every branch' : names(d, at)}.` : `الفروع المشاركة: ${every ? 'جميع الفروع' : names(d, at)}.`; };
+export const eventText = (d, e) => `${e.text} ${places(d, e.at)}`.trim();
 
 const tools = d => {
   const S = d.SITE, f = tokens(d), aed = n => (lang === 'en' ? `AED&nbsp;${n}` : `${n}&nbsp;درهم`), call = `<a href="tel:${S.dial}">${S.phoneShown}</a>`;
@@ -46,7 +47,7 @@ const tools = d => {
   // A card: a picture, when it is, and what it is. The first of the row are the clubs, which are there every week.
   const card = (id, picture, when, h, inside, more = '') => `<li class="poster"${id ? ` id="${id}"` : ''}${more}><div class="poster-top">${picture}${when}</div><div class="poster-in">${h}${inside}</div></li>`;
   const photo = (slot, text, more = '') => `<img${more} src="${pic(slot, true)}" srcset="${pic(slot, true)} 800w, ${pic(slot)} 1600w" sizes="(max-width: 600px) 80vw, 440px" alt="${text}" width="800" height="600" loading="lazy">`;
-  const club = (c, h) => card(c.id, photo(c.picture, alt(c.picture, c.alt), e('PICTURES/' + c.picture)), w(`club-${c.id}-when`, c.when, 'span', ' class="poster-when"'), w(`club-${c.id}-name`, c.name, `h${h}`), `${w(`club-${c.id}-text`, c.text)}${w('club-free', FREE, 'p', ' class="free"')}<p class="acts"><a class="more" href="/membership/">Join the Orange Club</a></p>`);
+  const club = (c, h, all) => card(c.id, photo(c.picture, alt(c.picture, c.alt), e('PICTURES/' + c.picture)), w(`club-${c.id}-when`, c.when, 'span', ' class="poster-when"'), w(`club-${c.id}-name`, c.name, `h${h}`), `${w(`club-${c.id}-text`, c.text)}${all ? `<p>${esc(places(d, CLUBS_AT))}</p>` : ''}${w('club-free', FREE, 'p', ' class="free"')}<p>Not a member? Call ${call}.</p><p class="acts"><a class="more" href="/membership/">Join the Orange Club</a>${all ? '' : `<a class="more" href="/whats-on/#${c.id}">All about it</a>`}</p>`);
   // On the home page only the first sentence. The rest is on the page What’s on.
   const event = (x, h, all) => { const text = eventText(d, x), own = x.picture ? `<img src="/${x.picture}-s.webp" alt="" width="800" height="450" loading="lazy">` : photo(STOCK[x.id] ?? 'hall', ''); return card(x.id, own, `<span class="poster-when">${short(x)}</span>`, `<h${h}>${esc(x.name)}</h${h}>`, `${all ? `<p class="fact">${when(x)}</p><p>${rich(text)}</p>` : `<p>${rich(/^[^]*?[.!?؟](?=\s|$)/.exec(x.text)?.[0] ?? x.text)}</p>`}<p class="acts"><a class="more" href="tel:${S.dial}">${esc(x.act || 'Call 800 ORANGE')}</a>${all ? '' : `<a class="more" href="/whats-on/#${x.id}">All about it</a>`}</p>`, ` data-until="${new Date(ends(x)).toISOString()}"${e('EVENTS/' + x.id)}`); };
   return { S, aed, call, rich, e, w, price, mine, pic, alt, detail, prices, faq, ticks, rooms, club, event };
@@ -73,9 +74,9 @@ const ZONES = [
     gives: [['Clever fingers', 'Holding a brush and threading a bead train the same small muscles that will hold a pencil.'], ['Patience', 'A string of beads takes a while. Finishing it is worth a lot.'], ['Ideas of their own', 'Nobody has to paint the sky blue. They choose, try, and show you the result.']] },
 ];
 // The clubs that are on every weekday. Their words and pictures can be changed on the page, in the control room.
-export const FREE = 'Members free, every weekday', CLUBS = [
-  { id: 'tinker-tots', picture: 'tots', name: 'Tinker Tots AM', when: 'Every weekday morning', text: 'A morning together for toddlers and a parent, guided by our Playmates.', alt: 'A morning session: toddlers and their parents sit in a half circle on the soft floor, shake maracas and clap, around a laughing Playmate in an orange shirt.' },
-  { id: 'five-pm-club', picture: 'five', name: 'The 5PM Club', when: 'Every weekday at 5pm', text: 'Our after-school club for curious young minds, guided by our Playmates.', alt: 'An after-school game: children, parents and a Playmate in an orange shirt lift a big colourful parachute with balls bouncing on it.' },
+export const FREE = 'Members free, every weekday', CLUBS_AT = ['al-raha-mall', 'al-wahda-mall', 'reem-mall', 'al-ain-tower', 'circle-mall', 'palm-jumeirah-mall', 'town-centre-jumeirah', 'nad-al-sheba-mall', 'dubai-mall-zabeel'], CLUBS = [
+  { id: 'tinker-tots', picture: 'tots', name: 'Tinker Tots AM', when: 'Monday to Friday, 11am to 12pm', text: 'An hour together for toddlers from 6 months to 3 years and a parent, guided by our Playmates.', alt: 'A morning session: toddlers and their parents sit in a half circle on the soft floor, shake maracas and clap, around a laughing Playmate in an orange shirt.' },
+  { id: 'five-pm-club', picture: 'five', name: 'The 5PM Club', when: 'Monday to Friday, 5pm to 6pm', text: 'Our after-school club for curious young minds from 3 years, guided by our Playmates.', alt: 'An after-school game: children, parents and a Playmate in an orange shirt lift a big colourful parachute with balls bouncing on it.' },
 ];
 const STOCK = { 'winter-camp': 'camp', 'lil-chef': 'pizza' }; // Pictures for events that were given none of their own.
 const CAKE = 'A three-tier birthday cake in pale orange buttercream, decorated with orange slices, with its candles lit.', BALLS = 'A yellow ball that has rolled out of the ball pit onto the grass, with the climbing frame behind.';
@@ -332,7 +333,7 @@ ${promo}`,
     json: EVENTS.filter(x => x.at.length).map(x => ({ '@type': 'Event', name: x.name, startDate: `${x.from}T${x.starts}:00+04:00`, endDate: `${x.to}T${x.ends}:00+04:00`, eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode', description: plain(d, x.text), image: `${S.url}/assets/share/hall.jpg`, organizer: { '@id': S.url + '/#org' }, location: x.at.map(id => BRANCHES.find(b => b.id === id)).filter(Boolean).map(b => ({ '@type': 'Place', name: `Orange Wheels ${b.name}`, address: address(b) })) })),
     body: `${hero('hall', 'The middle of the play hall: two Playmates in orange shirts, two parents and a group of children laugh and wave.', 'What’s on', 'Weekday clubs, camps, workshops and one-off days.', '', 'events')}
 <section class="band" id="whats-on"${e('EVENTS')}><ul class="posters all">
-${[...CLUBS.map(c => club(c, 2)), ...EVENTS.map(x => event(x, 2, true))].join('\n')}
+${[...CLUBS.map(c => club(c, 2, true)), ...EVENTS.map(x => event(x, 2, true))].join('\n')}
 </ul></section>
 <section class="band yellow"><h2>Also at Orange Wheels</h2><dl class="rooms"><div><dt>Workshops</dt><dd>A two-hour workshop combo is ${price('WORKSHOP/workshop', one('workshop'))}, or ${price('WORKSHOP/workshop-meal', one('workshop-meal'))} with a meal.</dd></div></dl><p class="acts">${btn(S.social.Instagram, 'News on Instagram', 'dark')}</p></section>`,
   });
